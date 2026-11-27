@@ -1,0 +1,258 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #FAF7F0;
+  --surface: #FFFFFF;
+  --surface-subtle: #F3EDE1;
+  --border: #E4DCCB;
+  --foreground: #1C1917;
+  --muted: #696054;
+  --primary: #1E3A8A;
+  --accent: #9A6B26;
+}
+
+.dark {
+  --background: #141311;
+  --surface: #1E1C19;
+  --surface-subtle: #26231F;
+  --border: #332E27;
+  --foreground: #F2ECE1;
+  --muted: #A69C8E;
+  --primary: #60A5FA;
+  --accent: #E2B365;
+}
+
+@layer base {
+  html {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fraunces', Georgia, serif;
+    text-wrap: balance;
+  }
+}
+
+@font-face {
+  font-family: 'SoferStamAshkenaz';
+  src: url('/fonts/SoferStamAshkenaz.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
+}
+
+@font-face {
+  font-family: 'SoferStamSefarad';
+  src: url('/fonts/SoferStamSefarad.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 106%;
+}
+
+@font-face {
+  font-family: 'TaameyAshkenaz';
+  src: url('/fonts/TaameyAshkenaz-Medium.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 104%;
+}
+
+@font-face {
+  font-family: 'ShlomoStam';
+  src: url('/fonts/ShlomoStam.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 116%;
+}
+
+@font-face {
+  font-family: 'ShlomoSemiStam';
+  src: url('/fonts/ShlomoSemiStam.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 118%;
+}
+
+@font-face {
+  font-family: 'Stam Ashkenaz CLM';
+  src: url('/fonts/StamAshkenazCLM.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'StamSefaradCLM';
+  src: url('/fonts/StamSefaradCLM.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'TaameyFrankCLM';
+  src: url('/fonts/TaameyFrankCLM-Medium.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 102%;
+}
+
+@font-face {
+  font-family: 'KeterYG';
+  src: url('/fonts/KeterYG-Medium.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Ashkenaz Stam (Beis Yosef) — SoferStamAshkenaz with collision-free nikud, dagesh & ta'amim */
+.font-hebrew-stam {
+  font-family: 'SoferStamAshkenaz', 'TaameyAshkenaz', 'ShlomoSemiStam', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.04em;
+  line-height: 2.25;
+}
+
+/* Arizal (Ktav HaArizal / Chassidic STaM) — bold crowned calligraphy scaled for clear nikud & letters */
+.font-hebrew-arizal {
+  font-family: 'ShlomoSemiStam', 'ShlomoStam', 'TaameyAshkenaz', 'SoferStamAshkenaz', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.045em;
+  line-height: 2.25;
+}
+
+/* Sepharadi Stam (Vellish) — SoferStamSefarad with collision-free nikud & ta'amim */
+.font-hebrew-sepharadi {
+  font-family: 'SoferStamSefarad', 'StamSefaradCLM', 'KeterYG', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.03em;
+  line-height: 2.25;
+}
+
+.font-hebrew-study {
+  font-family: 'TaameyFrankCLM', 'TaameyAshkenaz', 'KeterYG', 'Frank Ruhl Libre', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  line-height: 2.2;
+}
+
+.font-hebrew-study-classic {
+  font-family: 'TaameyFrankCLM', 'KeterYG', 'Frank Ruhl Libre', 'SBL Hebrew', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  line-height: 2.2;
+}
+
+.font-hebrew-scroll {
+  font-family: 'SoferStamAshkenaz', 'TaameyAshkenaz', 'ShlomoSemiStam', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.04em;
+  line-height: 2.25;
+}
+
+.font-hebrew-scroll-classic {
+  font-family: 'TaameyFrankCLM', 'KeterYG', 'Frank Ruhl Libre', 'SBL Hebrew', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  line-height: 2.2;
+}
+
+/* Crisp Nikud & Letter Clarity boost for sharp vowel dots, dagesh, and open letter counters */
+.nikud-clarity {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  font-synthesis-weight: none;
+  color: #090807;
+}
+
+.dark .nikud-clarity {
+  color: #FCF8F0;
+}
+
+.font-mono-tabular {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(105, 96, 84, 0.28);
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(166, 156, 142, 0.28);
+}
+
+/* Print / PDF Export Stylesheet */
+@media screen {
+  #print-tikkun-root {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.6in 0.55in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #app-shell {
+    display: none !important;
+  }
+
+  #print-tikkun-root {
+    display: block !important;
+    width: 100%;
+    color: #111111;
+    background: #ffffff;
+  }
+
+  .print-verse-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

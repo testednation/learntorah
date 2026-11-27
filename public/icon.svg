@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#1E3A8A" />
+  <rect x="64" y="64" width="384" height="384" rx="56" fill="#FAF7F0" />
+  <!-- Stylized open Torah scroll / Tikkun dual columns -->
+  <rect x="116" y="128" width="24" height="256" rx="12" fill="#9A6B26" />
+  <rect x="372" y="128" width="24" height="256" rx="12" fill="#9A6B26" />
+  <rect x="148" y="148" width="216" height="216" rx="8" fill="#F3EDE1" stroke="#D6CCB8" stroke-width="4" />
+  <line x1="256" y1="164" x2="256" y2="348" stroke="#C8BC9F" stroke-width="3" />
+  <!-- Right scroll lines -->
+  <line x1="276" y1="194" x2="344" y2="194" stroke="#1C1917" stroke-width="10" stroke-linecap="round" />
+  <line x1="276" y1="230" x2="344" y2="230" stroke="#1C1917" stroke-width="10" stroke-linecap="round" />
+  <line x1="276" y1="266" x2="344" y2="266" stroke="#1C1917" stroke-width="10" stroke-linecap="round" />
+  <line x1="276" y1="302" x2="328" y2="302" stroke="#1C1917" stroke-width="10" stroke-linecap="round" />
+  <!-- Left pointed/trope lines with Techelet trope arc -->
+  <line x1="168" y1="194" x2="236" y2="194" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" />
+  <line x1="168" y1="230" x2="236" y2="230" stroke="#1E3A8A" stroke-width="10" stroke-linecap="round" />
+  <path d="M174 282 Q202 252 230 282" fill="none" stroke="#9A6B26" stroke-width="10" stroke-linecap="round" />
+  <circle cx="202" cy="314" r="7" fill="#1E3A8A" />
+</svg>

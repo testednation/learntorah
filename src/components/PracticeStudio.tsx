@@ -1,0 +1,3512 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlignJustify,
+  ArrowLeftRight,
+  BookmarkPlus,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Clock,
+  Columns2,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Infinity as InfinityIcon,
+  Link2,
+  Loader2,
+  Moon,
+  MoveVertical,
+  Pin,
+  Play,
+  Repeat,
+  RotateCcw,
+  Settings,
+  Square,
+  Star,
+  Sun,
+  Type,
+  Unlink,
+  Volume2,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { TROPE_BY_ID, TROPE_FAMILY_META } from '../data/tropes';
+import {
+  AppSettings,
+  FavoriteItem,
+  LayoutMode,
+  MasteryStatus,
+  ParsedWord,
+  PinnedVerse,
+  PracticeMode,
+  PracticeSession,
+  ScrollFont,
+  TorahReading,
+  VerseProgress,
+  VocalRegister,
+} from '../types/torah';
+import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
+import {
+  extractBegedkefetLetters,
+  formatWordForMode,
+  getHebrewFontClass,
+  getScrollFontLabel,
+  parseHebrewVerse,
+  segmentIntoClauses,
+  stripToScroll,
+  toHebrewNumeral,
+} from '../utils/hebrewParser';
+import { tropeAudio } from '../utils/tropeAudio';
+import {
+  findParshaContextForReading,
+  getAliyahStartingAt,
+  getParshaStartingAt,
+  isTorahBook,
+  loadNextTorahChunk,
+  loadParshaReading,
+  loadTorahChapter,
+  parseTorahRef,
+  toSimpleHebrewChapter,
+} from '../utils/wholeTorah';
+import { HebrewRichWord } from './HebrewRichWord';
+import { SingleTropeContour, VerseContour } from './MelodicContour';
+import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
+import { SettingsModal } from './SettingsModal';
+import { VoiceRecorder } from './VoiceRecorder';
+import { WholeTorahPickerModal } from './WholeTorahPickerModal';
+
+interface StreamVerseItem {
+  streamIndex: number;
+  baseVerseIdx: number | null;
+  book: TorahReading['book'];
+  chapter: number;
+  verse: number;
+  hebrew: string;
+  english?: string;
+  chabadNote?: string;
+  parshaBreak?: 'petucha' | 'setuma';
+  verseKey: string;
+}
+
+interface PracticeStudioProps {
+  readings: TorahReading[];
+  activeReading: TorahReading;
+  activeVerseIndex: number;
+  rangeLimit: { start: number; end: number } | null;
+  activeSessionName: string | null;
+  currentParsha: CurrentWeeklyParshaInfo;
+  favorites: FavoriteItem[];
+  pinnedVerses: PinnedVerse[];
+  jumpScrollNonce: number;
+  lastAutosavedAt: string | null;
+  settings: AppSettings;
+  progress: Record<string, VerseProgress>;
+  streakDays: number;
+  isOnline: boolean;
+  onSelectReading: (readingId: string) => void;
+  onOpenBuiltInTorah: (reading: TorahReading) => void;
+  onOpenFavorite: (fav: FavoriteItem) => void;
+  onToggleFavorite: (item: FavoriteItem) => void;
+  onTogglePinVerse: (draft: Omit<PinnedVerse, 'pinnedAt'>) => void;
+  onUpdatePinNote: (pinId: string, note: string) => void;
+  onRemovePinVerse: (pinId: string) => void;
+  onJumpToPinnedVerse: (pin: PinnedVerse) => void;
+  onJumpToCurrentParsha: () => void;
+  onSelectVerseIndex: (idx: number) => void;
+  onClearRangeLimit: () => void;
+  onUpdateSettings: (partial: Partial<AppSettings>) => void;
+  onSetMastery: (verseKey: string, status: MasteryStatus) => void;
+  onRecordPractice: (verseKey: string) => void;
+  onCreateSession: (session: Omit<PracticeSession, 'id' | 'createdAt' | 'lastUsedAt'>) => void;
+}
+
+const PRACTICE_MODES: Array<{ id: PracticeMode; label: string }> = [
+  { id: 'full', label: 'Full Study' },
+  { id: 'trope', label: 'Trope Only' },
+  { id: 'vowels', label: 'Vowels Only' },
+  { id: 'scroll', label: 'Sefer Torah' },
+];
+
+const MASTERY_OPTIONS: Array<{
+  id: MasteryStatus;
+  label: string;
+  icon: React.FC<{ className?: string }>;
+  activeClass: string;
+}> = [
+  {
+    id: 'not_started',
+    label: 'New',
+    icon: Circle,
+    activeClass:
+      'border-[#696054] bg-[#696054]/10 text-[#1C1917] dark:border-[#A69C8E] dark:bg-[#A69C8E]/15 dark:text-[#F2ECE1]',
+  },
+  {
+    id: 'learning',
+    label: 'Learning',
+    icon: Clock,
+    activeClass:
+      'border-[#1E3A8A] bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]',
+  },
+  {
+    id: 'review',
+    label: 'Needs Review',
+    icon: HelpCircle,
+    activeClass:
+      'border-[#9A6B26] bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365] dark:bg-[#E2B365]/15 dark:text-[#FCD34D]',
+  },
+  {
+    id: 'mastered',
+    label: 'Mastered',
+    icon: CheckCircle2,
+    activeClass:
+      'border-[#166534] bg-[#166534]/10 text-[#166534] dark:border-[#4ADE80] dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]',
+  },
+];
+
+export const PracticeStudio: React.FC<PracticeStudioProps> = ({
+  readings,
+  activeReading,
+  activeVerseIndex,
+  rangeLimit,
+  activeSessionName,
+  currentParsha,
+  favorites,
+  pinnedVerses,
+  jumpScrollNonce,
+  lastAutosavedAt,
+  settings,
+  progress,
+  streakDays,
+  isOnline,
+  onSelectReading,
+  onOpenBuiltInTorah,
+  onOpenFavorite,
+  onToggleFavorite,
+  onTogglePinVerse,
+  onUpdatePinNote,
+  onRemovePinVerse,
+  onJumpToPinnedVerse,
+  onJumpToCurrentParsha,
+  onSelectVerseIndex,
+  onClearRangeLimit,
+  onUpdateSettings,
+  onSetMastery,
+  onRecordPractice,
+  onCreateSession,
+}) => {
+  const [selectedWordIndex, setSelectedWordIndex] = useState<number | null>(null);
+  const [playingWordIndex, setPlayingWordIndex] = useState<number | null>(null);
+  const [isPlayingVerse, setIsPlayingVerse] = useState(false);
+  const [loopVerse, setLoopVerse] = useState(false);
+  const [peekedWordKey, setPeekedWordKey] = useState<string | null>(null);
+  const [peekedVerseIdx, setPeekedVerseIdx] = useState<number | null>(null);
+  const [showSaveSessionModal, setShowSaveSessionModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
+  const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+
+  // Infinite scroll & progressive rendering state
+  const [appendedItems, setAppendedItems] = useState<StreamVerseItem[]>([]);
+  const [renderedCount, setRenderedCount] = useState<number>(40);
+  const [isLoadingNextChunk, setIsLoadingNextChunk] = useState(false);
+  const [reachedEndOfTorah, setReachedEndOfTorah] = useState(false);
+  const [selectedAppendedIndex, setSelectedAppendedIndex] = useState<number | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
+  const isLoadingChunkRef = useRef(false);
+  const parsedCacheRef = useRef<Map<string, ParsedWord[]>>(new Map());
+
+  // Quick Save Session form state
+  const [sessionTitle, setSessionTitle] = useState('');
+  const [sessionStart, setSessionStart] = useState(0);
+  const [sessionEnd, setSessionEnd] = useState(Math.max(0, activeReading.verses.length - 1));
+  const [sessionNotes, setSessionNotes] = useState('');
+
+  // Tikkun studio dynamic scale slider: optionally scales line height proportionally with font size
+  const [syncLeadingWithScale, setSyncLeadingWithScale] = useState(true);
+
+  const visibleStart = rangeLimit ? Math.max(0, rangeLimit.start) : 0;
+  const visibleEnd = rangeLimit
+    ? Math.min(activeReading.verses.length - 1, rangeLimit.end)
+    : activeReading.verses.length - 1;
+
+  const safeVerseIndex = Math.max(visibleStart, Math.min(activeVerseIndex, visibleEnd));
+  const canInfiniteExtend =
+    settings.infiniteScroll && !rangeLimit && isTorahBook(activeReading.book);
+
+  const baseStreamItems = useMemo<StreamVerseItem[]>(() => {
+    const list: StreamVerseItem[] = [];
+    for (let i = visibleStart; i <= visibleEnd; i++) {
+      const v = activeReading.verses[i];
+      if (!v) continue;
+      list.push({
+        streamIndex: list.length,
+        baseVerseIdx: i,
+        book: activeReading.book,
+        chapter: v.chapter,
+        verse: v.verse,
+        hebrew: v.hebrew,
+        english: v.english,
+        chabadNote: v.chabadNote,
+        parshaBreak: v.parshaBreak,
+        verseKey: `${activeReading.id}:${v.chapter}:${v.verse}`,
+      });
+    }
+    return list;
+  }, [activeReading, visibleStart, visibleEnd]);
+
+  const streamItems = useMemo<StreamVerseItem[]>(() => {
+    if (appendedItems.length === 0) return baseStreamItems;
+    const baseLen = baseStreamItems.length;
+    return [
+      ...baseStreamItems,
+      ...appendedItems.map((item, idx) => ({
+        ...item,
+        streamIndex: baseLen + idx,
+      })),
+    ];
+  }, [baseStreamItems, appendedItems]);
+
+  // Reset infinite-scroll appended chapters whenever reading, range, or infiniteScroll toggle changes
+  useEffect(() => {
+    setAppendedItems([]);
+    setReachedEndOfTorah(false);
+    setSelectedAppendedIndex(null);
+    isLoadingChunkRef.current = false;
+    setIsLoadingNextChunk(false);
+    const totalBase = Math.max(1, visibleEnd - visibleStart + 1);
+    if (settings.infiniteScroll) {
+      setRenderedCount(Math.min(totalBase, Math.max(40, safeVerseIndex - visibleStart + 24)));
+    } else {
+      setRenderedCount(totalBase);
+    }
+  }, [activeReading.id, visibleStart, visibleEnd, settings.infiniteScroll]);
+
+  // Clear appended selection when external activeVerseIndex changes
+  useEffect(() => {
+    setSelectedAppendedIndex(null);
+  }, [activeVerseIndex, activeReading.id]);
+
+  const activeStreamIdx =
+    selectedAppendedIndex !== null && selectedAppendedIndex < streamItems.length
+      ? selectedAppendedIndex
+      : Math.max(0, Math.min(safeVerseIndex - visibleStart, Math.max(0, streamItems.length - 1)));
+
+  const currentVerse: StreamVerseItem = streamItems[activeStreamIdx] ??
+    baseStreamItems[0] ?? {
+      streamIndex: 0,
+      baseVerseIdx: 0,
+      book: activeReading.book,
+      chapter: 1,
+      verse: 1,
+      hebrew: '',
+      verseKey: `${activeReading.id}:1:1`,
+    };
+  const currentVerseKey = currentVerse.verseKey;
+
+  // Smooth-scroll to the jumped verse row whenever a pinned bookmark jump is requested
+  useEffect(() => {
+    if (jumpScrollNonce === 0) return;
+    setSelectedAppendedIndex(null);
+    const targetStreamIdx = Math.max(
+      0,
+      Math.min(safeVerseIndex - visibleStart, Math.max(0, streamItems.length - 1))
+    );
+    setRenderedCount((prev) => Math.max(prev, targetStreamIdx + 20));
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`verse-row-${targetStreamIdx}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [jumpScrollNonce, safeVerseIndex, visibleStart, streamItems.length]);
+
+  const pinnedIdSet = useMemo(() => new Set(pinnedVerses.map((p) => p.id)), [pinnedVerses]);
+
+  const getPinIdForStreamVerse = (v: StreamVerseItem): string => {
+    const rid =
+      v.baseVerseIdx !== null
+        ? activeReading.id
+        : isTorahBook(v.book)
+          ? `torah-ch-${v.book.toLowerCase()}-${v.chapter}`
+          : activeReading.id;
+    return `${rid}:${v.chapter}:${v.verse}`;
+  };
+
+  const buildPinDraftForVerse = (v: StreamVerseItem): Omit<PinnedVerse, 'pinnedAt'> => {
+    const isAppendedChapter = v.baseVerseIdx === null && isTorahBook(v.book);
+    const rid = isAppendedChapter
+      ? `torah-ch-${v.book.toLowerCase()}-${v.chapter}`
+      : activeReading.id;
+    const words = v.hebrew.trim().split(/\s+/);
+    const snippet = words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : '');
+    return {
+      id: `${rid}:${v.chapter}:${v.verse}`,
+      readingId: rid,
+      readingTitle: isAppendedChapter ? `${v.book} — Chapter ${v.chapter}` : activeReading.title,
+      readingHebrewTitle: isAppendedChapter ? `${v.book} ${v.chapter}` : activeReading.hebrewTitle,
+      book: v.book,
+      sefariaRef: isAppendedChapter ? `${v.book} ${v.chapter}` : activeReading.sefariaRef,
+      chapter: v.chapter,
+      verse: v.verse,
+      hebrewSnippet: snippet,
+    };
+  };
+
+  const isCurrentVersePinned = pinnedIdSet.has(getPinIdForStreamVerse(currentVerse));
+
+  const effectiveRenderedCount = settings.infiniteScroll
+    ? Math.min(streamItems.length, Math.max(renderedCount, activeStreamIdx + 12))
+    : baseStreamItems.length;
+
+  const renderedStreamItems = useMemo(
+    () => streamItems.slice(0, effectiveRenderedCount),
+    [streamItems, effectiveRenderedCount]
+  );
+
+  const loadNextChunk = useCallback(async (): Promise<number> => {
+    if (!canInfiniteExtend || reachedEndOfTorah || isLoadingChunkRef.current) return 0;
+    const last = streamItems[streamItems.length - 1];
+    if (!last || !isTorahBook(last.book)) return 0;
+
+    isLoadingChunkRef.current = true;
+    setIsLoadingNextChunk(true);
+    try {
+      const nextChunk = await loadNextTorahChunk(last.book, last.chapter, last.verse);
+      if (!nextChunk || nextChunk.verses.length === 0) {
+        setReachedEndOfTorah(true);
+        return 0;
+      }
+
+      const existingKeys = new Set(streamItems.map((s) => `${s.book}:${s.chapter}:${s.verse}`));
+      const freshItems: StreamVerseItem[] = [];
+      for (const v of nextChunk.verses) {
+        const dedup = `${v.book}:${v.chapter}:${v.verse}`;
+        if (existingKeys.has(dedup)) continue;
+        existingKeys.add(dedup);
+        freshItems.push({
+          streamIndex: 0,
+          baseVerseIdx: null,
+          book: v.book,
+          chapter: v.chapter,
+          verse: v.verse,
+          hebrew: v.hebrew,
+          english: v.english,
+          chabadNote: v.chabadNote,
+          parshaBreak: v.parshaBreak,
+          verseKey: `torah-${v.book.toLowerCase()}:${v.chapter}:${v.verse}`,
+        });
+      }
+
+      if (freshItems.length > 0) {
+        setAppendedItems((prev) => [...prev, ...freshItems]);
+        setRenderedCount((prev) => prev + freshItems.length);
+      }
+      return freshItems.length;
+    } catch {
+      return 0;
+    } finally {
+      isLoadingChunkRef.current = false;
+      setIsLoadingNextChunk(false);
+    }
+  }, [canInfiniteExtend, reachedEndOfTorah, streamItems]);
+
+  // IntersectionObserver for smooth automatic infinite scroll in Two-Column Tikkun view
+  useEffect(() => {
+    if (settings.layoutMode !== 'tikkun' || !settings.infiniteScroll) return;
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        if (effectiveRenderedCount < streamItems.length) {
+          setRenderedCount((prev) => Math.min(streamItems.length, prev + 36));
+        } else if (canInfiniteExtend && !reachedEndOfTorah) {
+          void loadNextChunk();
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [
+    settings.layoutMode,
+    settings.infiniteScroll,
+    effectiveRenderedCount,
+    streamItems.length,
+    canInfiniteExtend,
+    reachedEndOfTorah,
+    loadNextChunk,
+  ]);
+
+  const parsedCurrentWords = useMemo(() => {
+    const cacheKey = `${currentVerse.verseKey}:${currentVerse.hebrew.length}`;
+    const cached = parsedCacheRef.current.get(cacheKey);
+    if (cached) return cached;
+    const parsed = parseHebrewVerse(currentVerse?.hebrew ?? '');
+    parsedCacheRef.current.set(cacheKey, parsed);
+    return parsed;
+  }, [currentVerse]);
+
+  const clauses = useMemo(() => segmentIntoClauses(parsedCurrentWords), [parsedCurrentWords]);
+
+  const parsedRenderedMap = useMemo(() => {
+    const map = new Map<number, ParsedWord[]>();
+    for (const item of renderedStreamItems) {
+      const cacheKey = `${item.verseKey}:${item.hebrew.length}`;
+      let parsed = parsedCacheRef.current.get(cacheKey);
+      if (!parsed) {
+        parsed = parseHebrewVerse(item.hebrew);
+        parsedCacheRef.current.set(cacheKey, parsed);
+      }
+      map.set(item.streamIndex, parsed);
+    }
+    return map;
+  }, [renderedStreamItems]);
+
+  // Stop audio when changing verse or reading
+  useEffect(() => {
+    tropeAudio.stop();
+    setIsPlayingVerse(false);
+    setPlayingWordIndex(null);
+    setSelectedWordIndex(0);
+    setPeekedWordKey(null);
+  }, [activeReading.id, activeStreamIdx]);
+
+  useEffect(() => {
+    return () => {
+      tropeAudio.stop();
+    };
+  }, []);
+
+  // Reading mastery tally
+  const readingStats = useMemo(() => {
+    let mastered = 0;
+    let total = 0;
+    for (let i = visibleStart; i <= visibleEnd; i++) {
+      const v = activeReading.verses[i];
+      if (!v) continue;
+      total += 1;
+      const k = `${activeReading.id}:${v.chapter}:${v.verse}`;
+      if (progress[k]?.status === 'mastered') mastered += 1;
+    }
+    return { mastered, total };
+  }, [activeReading, progress, visibleStart, visibleEnd]);
+
+  const inspectedWord =
+    selectedWordIndex !== null && parsedCurrentWords[selectedWordIndex]
+      ? parsedCurrentWords[selectedWordIndex]
+      : parsedCurrentWords[0] ?? null;
+
+  const inspectedTrope =
+    inspectedWord?.primaryTropeId ? TROPE_BY_ID[inspectedWord.primaryTropeId] ?? null : null;
+
+  const currentMastery: MasteryStatus = progress[currentVerseKey]?.status ?? 'not_started';
+
+  const selectStreamItem = (item: StreamVerseItem) => {
+    if (item.baseVerseIdx !== null) {
+      setSelectedAppendedIndex(null);
+      onSelectVerseIndex(item.baseVerseIdx);
+    } else {
+      setSelectedAppendedIndex(item.streamIndex);
+    }
+  };
+
+  const handleTogglePlayVerse = () => {
+    if (isPlayingVerse) {
+      tropeAudio.stop();
+      setIsPlayingVerse(false);
+      setPlayingWordIndex(null);
+      return;
+    }
+
+    onRecordPractice(currentVerseKey);
+    setIsPlayingVerse(true);
+    tropeAudio.playVerse(parsedCurrentWords, {
+      tempo: settings.tempo,
+      register: settings.vocalRegister,
+      loop: loopVerse,
+      onWordChange: (idx) => {
+        setPlayingWordIndex(idx);
+        if (idx !== null) setSelectedWordIndex(idx);
+      },
+      onComplete: () => {
+        setIsPlayingVerse(false);
+        setPlayingWordIndex(null);
+      },
+    });
+  };
+
+  const handleWordClick = (item: StreamVerseItem, word: ParsedWord) => {
+    if (item.streamIndex !== activeStreamIdx) {
+      selectStreamItem(item);
+    }
+    setSelectedWordIndex(word.index);
+
+    // In scroll test mode or veiled study mode, clicking peeks this exact word
+    const wKey = `${item.streamIndex}:${word.index}`;
+    setPeekedWordKey((prev) => (prev === wKey ? null : wKey));
+
+    // Stop verse playback if running, then play clicked word's trope motif
+    setIsPlayingVerse(false);
+    setPlayingWordIndex(word.index);
+    tropeAudio.playWord(word, {
+      tempo: settings.tempo,
+      register: settings.vocalRegister,
+      onComplete: () => {
+        setPlayingWordIndex(null);
+      },
+    });
+  };
+
+  const handleAdvanceFocusVerse = async () => {
+    if (activeStreamIdx < streamItems.length - 1) {
+      selectStreamItem(streamItems[activeStreamIdx + 1]);
+      return;
+    }
+    if (canInfiniteExtend && !reachedEndOfTorah) {
+      const nextIdx = streamItems.length;
+      const added = await loadNextChunk();
+      if (added > 0) {
+        setSelectedAppendedIndex(nextIdx);
+      }
+    }
+  };
+
+  const handleRestartFromBereshit = async () => {
+    try {
+      const bereshit1 = await loadTorahChapter('bereshit', 1);
+      onOpenBuiltInTorah(bereshit1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // ignore
+    }
+  };
+
+  const getWordToneClass = (word: ParsedWord, isDarkMode: boolean): string => {
+    if (!settings.colorCodeTropes || settings.practiceMode === 'scroll' || settings.practiceMode === 'vowels') {
+      return 'text-[#1C1917] dark:text-[#F2ECE1]';
+    }
+    const trope = word.primaryTropeId ? TROPE_BY_ID[word.primaryTropeId] : null;
+    if (!trope) return 'text-[#1C1917] dark:text-[#F2ECE1]';
+    const meta = TROPE_FAMILY_META[trope.family];
+    return isDarkMode ? meta.darkText : meta.lightText;
+  };
+
+  const openSaveSession = () => {
+    setSessionTitle(`${activeReading.title.split('—')[0].trim()} Practice`);
+    setSessionStart(visibleStart);
+    setSessionEnd(visibleEnd);
+    setSessionNotes('');
+    setShowSaveSessionModal(true);
+  };
+
+  const submitSaveSession = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sessionTitle.trim()) return;
+    onCreateSession({
+      name: sessionTitle.trim(),
+      readingId: activeReading.id,
+      startIndex: Math.min(sessionStart, sessionEnd),
+      endIndex: Math.max(sessionStart, sessionEnd),
+      layoutMode: settings.layoutMode,
+      practiceMode: settings.practiceMode,
+      tempo: settings.tempo,
+      vocalRegister: settings.vocalRegister,
+      notes: sessionNotes.trim(),
+    });
+    setShowSaveSessionModal(false);
+  };
+
+  const isDark = settings.theme === 'dark';
+  const hebrewFontPx = Math.round(31 * settings.hebrewFontScale);
+  const tikkunFontPx = Math.round(25 * settings.hebrewFontScale);
+  const clarityClass = settings.clearNikud ? 'nikud-clarity' : '';
+  const scrollFontClass = `${getHebrewFontClass(settings.scrollFont, 'scroll')} ${clarityClass}`.trim();
+  const studyFontClass = `${getHebrewFontClass(settings.scrollFont, 'study')} ${clarityClass}`.trim();
+  const hebrewTypoStyle: React.CSSProperties = {
+    letterSpacing: `${settings.hebrewTracking}em`,
+    lineHeight: settings.hebrewLeading,
+    wordSpacing: `${settings.hebrewWordSpacing}em`,
+  };
+
+  const parshaContext = useMemo(
+    () => findParshaContextForReading(activeReading),
+    [activeReading]
+  );
+
+  const inspectedBegedkefet = useMemo(
+    () => (inspectedWord ? extractBegedkefetLetters(inspectedWord.full) : []),
+    [inspectedWord]
+  );
+
+  // Determine which Aliyah contains the currently selected verse
+  const activeAliyahIndex = useMemo<number | null>(() => {
+    if (!parshaContext?.parsha.aliyot) return null;
+    if (parshaContext.activeAliyahIndex !== null) return parshaContext.activeAliyahIndex;
+    const ch = currentVerse.chapter;
+    const v = currentVerse.verse;
+    for (let idx = 0; idx < parshaContext.parsha.aliyot.length; idx++) {
+      const parsed = parseTorahRef(parshaContext.parsha.aliyot[idx].ref);
+      if (!parsed) continue;
+      if (ch < parsed.startChapter || ch > parsed.endChapter) continue;
+      if (ch === parsed.startChapter && v < parsed.startVerse) continue;
+      if (ch === parsed.endChapter && parsed.endVerse !== null && v > parsed.endVerse) continue;
+      return idx;
+    }
+    return null;
+  }, [parshaContext, currentVerse.chapter, currentVerse.verse]);
+
+  const handleSelectScriptFont = (font: ScrollFont) => {
+    onUpdateSettings({
+      scrollFont: font,
+      useStamFont: font !== 'classic',
+    });
+  };
+
+  const handleDynamicScaleChange = (nextScale: number) => {
+    const clampedScale = Math.max(0.75, Math.min(1.6, Number(nextScale.toFixed(2))));
+    if (syncLeadingWithScale) {
+      const syncedLeading = Math.max(
+        1.5,
+        Math.min(2.8, Number((2.2 + (clampedScale - 1.0) * 0.6).toFixed(2)))
+      );
+      onUpdateSettings({
+        hebrewFontScale: clampedScale,
+        hebrewLeading: syncedLeading,
+      });
+    } else {
+      onUpdateSettings({ hebrewFontScale: clampedScale });
+    }
+  };
+
+  const handleSelectAliyah = async (aliyahIdx: number | null) => {
+    if (!parshaContext) return;
+    if (aliyahIdx === null) {
+      try {
+        const fullReading = await loadParshaReading(parshaContext.parsha);
+        onOpenBuiltInTorah(fullReading);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const aliyah = parshaContext.parsha.aliyot?.[aliyahIdx];
+    if (!aliyah) return;
+
+    // If viewing the full parsha (or a range containing this aliyah), jump smoothly to its starting verse
+    const parsed = parseTorahRef(aliyah.ref);
+    if (parsed && parshaContext.activeAliyahIndex === null && !rangeLimit) {
+      const targetItem = streamItems.find(
+        (item) =>
+          item.book === parsed.bookName &&
+          item.chapter === parsed.startChapter &&
+          item.verse === parsed.startVerse
+      );
+      if (targetItem) {
+        if (settings.infiniteScroll && targetItem.streamIndex >= renderedCount - 6) {
+          setRenderedCount(Math.min(streamItems.length, targetItem.streamIndex + 30));
+        }
+        selectStreamItem(targetItem);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            const el = document.getElementById(`verse-row-${targetItem.streamIndex}`);
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          });
+        });
+        return;
+      }
+    }
+
+    // Otherwise load that specific Aliyah directly offline
+    try {
+      const aliyahReading = await loadParshaReading(parshaContext.parsha, aliyahIdx);
+      onOpenBuiltInTorah(aliyahReading);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenSingleAliyah = async (aliyahIdx: number) => {
+    if (!parshaContext) return;
+    try {
+      const aliyahReading = await loadParshaReading(parshaContext.parsha, aliyahIdx);
+      onOpenBuiltInTorah(aliyahReading);
+    } catch {
+      // ignore
+    }
+  };
+
+  const renderControlDeck = () => (
+    <aside className="space-y-5 lg:sticky lg:top-20">
+      {/* Quick-Jump Pinned Verses Sidebar Card */}
+      <PinnedVersesQuickCard
+        pinnedVerses={pinnedVerses}
+        activeReadingId={activeReading.id}
+        currentVerseRefLabel={`${currentVerse.chapter}:${currentVerse.verse}`}
+        isCurrentVersePinned={isCurrentVersePinned}
+        onPinCurrentVerse={() => onTogglePinVerse(buildPinDraftForVerse(currentVerse))}
+        onJumpToPin={onJumpToPinnedVerse}
+        onRemovePin={onRemovePinVerse}
+        onOpenDrawer={() => setShowPinnedDrawer(true)}
+      />
+
+      {/* Cantillation Playback Card */}
+      <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              Cantillation Playback
+            </h3>
+            <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
+              Ashkenazic / Chabad offline synth · {currentVerse.chapter}:{currentVerse.verse}
+            </p>
+          </div>
+          <span className="font-mono-tabular text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
+            {settings.tempo.toFixed(1)}x
+          </span>
+        </div>
+
+        {/* Play / Stop / Loop controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleTogglePlayVerse}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] whitespace-nowrap dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+          >
+            {isPlayingVerse ? (
+              <>
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Stop Verse</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                <span>Play Verse Tropes</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLoopVerse((prev) => !prev)}
+            aria-pressed={loopVerse}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              loopVerse
+                ? 'border-[#1E3A8A] bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+            }`}
+          >
+            <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{loopVerse ? 'Loop On' : 'Loop'}</span>
+          </button>
+        </div>
+
+        {/* Tempo Slider with explicit label and numeric unit */}
+        <div className="mt-4 space-y-1.5">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="tempo-slider" className="font-medium text-[#696054] dark:text-[#A69C8E]">
+              Tempo Pace
+            </label>
+            <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+              {settings.tempo.toFixed(1)}x ({settings.tempo < 0.85 ? 'Slow' : settings.tempo > 1.15 ? 'Brisk' : 'Steady'})
+            </span>
+          </div>
+          <input
+            id="tempo-slider"
+            type="range"
+            min="0.6"
+            max="1.4"
+            step="0.1"
+            value={settings.tempo}
+            onChange={(e) => onUpdateSettings({ tempo: Number(e.target.value) })}
+            className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+          />
+          <div className="flex justify-between font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+            <span>0.6x</span>
+            <span>1.0x</span>
+            <span>1.4x</span>
+          </div>
+        </div>
+
+        {/* Vocal Register Selector */}
+        <div className="mt-4">
+          <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
+            Vocal Register
+          </span>
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
+            {(['bass', 'baritone', 'tenor'] as VocalRegister[]).map((reg) => (
+              <button
+                key={reg}
+                type="button"
+                onClick={() => onUpdateSettings({ vocalRegister: reg })}
+                className={`rounded-md py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                  settings.vocalRegister === reg
+                    ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                    : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                {reg}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <hr className="my-4 border-[#E4DCCB] dark:border-[#332E27]" />
+
+        {/* Voice Self-Recorder */}
+        <VoiceRecorder verseKey={currentVerseKey} />
+      </section>
+
+      {/* Word & Trope Beginner Inspector */}
+      <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              Trope &amp; Word Inspector
+            </h3>
+            <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
+              Click any Hebrew word to hear its melody &amp; rules
+            </p>
+          </div>
+          {inspectedWord && (
+            <button
+              type="button"
+              onClick={() => handleWordClick(currentVerse, inspectedWord)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#60A5FA] dark:hover:bg-[#26231F]"
+            >
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hear Word</span>
+            </button>
+          )}
+        </div>
+
+        {inspectedWord ? (
+          <div className="mt-4 space-y-4">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-4 py-3 dark:border-[#332E27] dark:bg-[#141311]">
+              <div>
+                <div className="text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                  {inspectedTrope ? inspectedTrope.ashkenazName : 'Unaccented / Connector'}
+                </div>
+                <div className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+                  {inspectedTrope ? (
+                    <>
+                      <span>
+                        {inspectedTrope.familyGlyph} {inspectedTrope.familyLabel}
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      <span>{inspectedTrope.pauseStrength}</span>
+                    </>
+                  ) : (
+                    <span>Flows into the next word</span>
+                  )}
+                </div>
+              </div>
+              <div
+                dir="rtl"
+                className="font-hebrew-study-classic nikud-clarity text-3xl font-normal text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                <HebrewRichWord
+                  text={inspectedWord.full}
+                  showIshMatzliach={settings.ishMatzliachMarks}
+                  highlightBegedkefet={settings.highlightBegedkefet}
+                />
+              </div>
+            </div>
+
+            {inspectedBegedkefet.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/70 px-3 py-2 text-xs dark:border-[#332E27] dark:bg-[#141311]/70">
+                <span className="font-medium text-[#696054] dark:text-[#A69C8E]">Letters:</span>
+                {inspectedBegedkefet.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                      item.isHard
+                        ? 'bg-[#9A6B26]/14 text-[#854D0E] dark:bg-[#E2B365]/22 dark:text-[#FCD34D]'
+                        : 'bg-[#F3EDE1] text-[#696054] dark:bg-[#26231F] dark:text-[#A69C8E]'
+                    }`}
+                  >
+                    <span dir="rtl" className="font-hebrew-study-classic text-sm leading-none">
+                      {item.glyph}
+                    </span>
+                    <span>{item.label.split(' ')[0]}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {inspectedTrope && (
+              <>
+                <div className="px-1">
+                  <SingleTropeContour
+                    melody={inspectedTrope.melody}
+                    strokeColor={
+                      isDark
+                        ? TROPE_FAMILY_META[inspectedTrope.family].strokeDark
+                        : TROPE_FAMILY_META[inspectedTrope.family].strokeLight
+                    }
+                  />
+                </div>
+                <div className="space-y-2 text-sm leading-relaxed text-[#1C1917] dark:text-[#F2ECE1]">
+                  <p>{inspectedTrope.shortSummary}</p>
+                  <p className="text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+                    <strong className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                      Ashkenaz / Chabad Tip:{' '}
+                    </strong>
+                    {inspectedTrope.chabadTip}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {inspectedWord.pronunciationHints.length > 0 && (
+              <div className="space-y-1.5 border-t border-[#E4DCCB] pt-3 dark:border-[#332E27]">
+                <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                  Reading Cues on This Word
+                </div>
+                <ul className="space-y-1.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+                  {inspectedWord.pronunciationHints.map((hint, idx) => (
+                    <li key={idx}>• {hint}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-[#696054] dark:text-[#A69C8E]">
+            Select any Hebrew word in the verse to inspect its cantillation mark and beginner reading notes.
+          </p>
+        )}
+      </section>
+
+      {/* Mastery Tracker */}
+      <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+            Verse Mastery ({currentVerse.chapter}:{currentVerse.verse})
+          </h3>
+          <span className="font-mono-tabular text-xs text-[#696054] dark:text-[#A69C8E]">
+            {progress[currentVerseKey]?.practiceCount ?? 0} reps
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {MASTERY_OPTIONS.map((opt) => {
+            const Icon = opt.icon;
+            const active = currentMastery === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onSetMastery(currentVerseKey, opt.id)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? opt.activeClass
+                    : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Inline Settings Section */}
+      <section
+        aria-label="Settings"
+        className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]"
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+            Settings
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="text-xs font-medium text-[#1E3A8A] hover:underline dark:text-[#60A5FA]"
+          >
+            All Settings
+          </button>
+        </div>
+
+        <div className="divide-y divide-[#E4DCCB] dark:divide-[#332E27]">
+          {/* Script Font Selector (Ashkenaz Stam / Sepharadi / Clear Nikud) */}
+          <div className="space-y-2 py-2.5 first:pt-0">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <label
+                  htmlFor="practice-setting-stam"
+                  className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                >
+                  Stam &amp; Script Font
+                </label>
+                <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                  {getScrollFontLabel(settings.scrollFont)}
+                </span>
+              </div>
+              <button
+                id="practice-setting-stam"
+                type="button"
+                role="switch"
+                aria-checked={settings.useStamFont}
+                onClick={() => {
+                  const next = !settings.useStamFont;
+                  onUpdateSettings({
+                    useStamFont: next,
+                    scrollFont: next ? 'stam' : 'classic',
+                  });
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                  settings.useStamFont
+                    ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                    : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                }`}
+              >
+                <span className="sr-only">Toggle Stam font</span>
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                    settings.useStamFont ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-4 dark:bg-[#141311]">
+              {(
+                [
+                  { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
+                  { id: 'arizal' as ScrollFont, label: 'Arizal' },
+                  { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
+                  { id: 'classic' as ScrollFont, label: 'Clear Nikud' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelectScriptFont(opt.id)}
+                  className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    settings.scrollFont === opt.id
+                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Bet / Vet & Dagesh Letter Clarity Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-begedkefet"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Bet / Vet &amp; Dagesh Clarity
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Highlight dotted בּ, כּ, פּ, תּ vs soft ב, כ, פ, ת
+              </span>
+            </div>
+            <button
+              id="practice-setting-begedkefet"
+              type="button"
+              role="switch"
+              aria-checked={settings.highlightBegedkefet}
+              onClick={() =>
+                onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.highlightBegedkefet
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Bet / Vet clarity</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.highlightBegedkefet ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Crisp Nikud Contrast Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-clear-nikud"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                High-Contrast Nikud
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Crisper vowel dots &amp; sharper ink contrast
+              </span>
+            </div>
+            <button
+              id="practice-setting-clear-nikud"
+              type="button"
+              role="switch"
+              aria-checked={settings.clearNikud}
+              onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.clearNikud
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle High-Contrast Nikud</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.clearNikud ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Show Aliyot Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-aliyot"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Show Aliyot
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                7-Aliyah quick-jump bar &amp; inline markers
+              </span>
+            </div>
+            <button
+              id="practice-setting-aliyot"
+              type="button"
+              role="switch"
+              aria-checked={settings.showAliyot}
+              onClick={() => onUpdateSettings({ showAliyot: !settings.showAliyot })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.showAliyot
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Aliyot Markers</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.showAliyot ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Ish Matzliach Marks Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-ish-matzliach"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Ish Matzliach Marks
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Shva Na, Kamatz Katan &amp; Dagesh cues
+              </span>
+            </div>
+            <button
+              id="practice-setting-ish-matzliach"
+              type="button"
+              role="switch"
+              aria-checked={settings.ishMatzliachMarks}
+              onClick={() =>
+                onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.ishMatzliachMarks
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Ish Matzliach Marks</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.ishMatzliachMarks ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Justify Columns Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-justify"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Justify Scroll Column
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Flush Sefer Torah column edges
+              </span>
+            </div>
+            <button
+              id="practice-setting-justify"
+              type="button"
+              role="switch"
+              aria-checked={settings.justifyTikkun}
+              onClick={() => onUpdateSettings({ justifyTikkun: !settings.justifyTikkun })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.justifyTikkun
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Justify Scroll Column</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.justifyTikkun ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Switch Columns Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-swap-columns"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Switch Columns
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                {settings.swapTikkunColumns
+                  ? 'Scroll Left · Study Right'
+                  : 'Study Left · Scroll Right'}
+              </span>
+            </div>
+            <button
+              id="practice-setting-swap-columns"
+              type="button"
+              role="switch"
+              aria-checked={settings.swapTikkunColumns}
+              onClick={() =>
+                onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.swapTikkunColumns
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Switch Tikkun Columns</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.swapTikkunColumns ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Remove Boxes Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-hide-boxes"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Remove Boxes
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Hide verse dividers, column lines &amp; clause boxes
+              </span>
+            </div>
+            <button
+              id="practice-setting-hide-boxes"
+              type="button"
+              role="switch"
+              aria-checked={settings.hideVerseBoxes}
+              onClick={() =>
+                onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.hideVerseBoxes
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Remove Boxes</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.hideVerseBoxes ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Infinite Scroll Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-infinite-scroll"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Infinite Scroll
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Continue seamlessly across Torah chapters
+              </span>
+            </div>
+            <button
+              id="practice-setting-infinite-scroll"
+              type="button"
+              role="switch"
+              aria-checked={settings.infiniteScroll}
+              onClick={() =>
+                onUpdateSettings({ infiniteScroll: !settings.infiniteScroll })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.infiniteScroll
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Infinite Scroll</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.infiniteScroll ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Trope Colors Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-colors"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                Trope Colors
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Highlight cantillation families
+              </span>
+            </div>
+            <button
+              id="practice-setting-colors"
+              type="button"
+              role="switch"
+              aria-checked={settings.colorCodeTropes}
+              onClick={() =>
+                onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })
+              }
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.colorCodeTropes
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle Trope Colors</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.colorCodeTropes ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Show English Toggle */}
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div>
+              <label
+                htmlFor="practice-setting-english"
+                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                English Translation
+              </label>
+              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
+                Display meaning below verses
+              </span>
+            </div>
+            <button
+              id="practice-setting-english"
+              type="button"
+              role="switch"
+              aria-checked={settings.showEnglish}
+              onClick={() => onUpdateSettings({ showEnglish: !settings.showEnglish })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                settings.showEnglish
+                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              }`}
+            >
+              <span className="sr-only">Toggle English Translation</span>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                  settings.showEnglish ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Inline Typography Sliders: Font Size, Tracking, Leading, Word Spacing */}
+          <div className="space-y-3 pt-3">
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-font-size"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Hebrew Font Size
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {Math.round(settings.hebrewFontScale * 100)}% (
+                  {settings.layoutMode === 'tikkun' ? tikkunFontPx : hebrewFontPx}px)
+                </span>
+              </div>
+              <input
+                id="practice-setting-font-size"
+                type="range"
+                min="0.75"
+                max="1.6"
+                step="0.05"
+                value={settings.hebrewFontScale}
+                onChange={(e) => onUpdateSettings({ hebrewFontScale: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+              <div className="mt-0.5 flex justify-between font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                <span>75%</span>
+                <span>100%</span>
+                <span>160%</span>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-tracking"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Tracking (Letter Spacing)
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewTracking >= 0 ? '+' : ''}
+                  {settings.hebrewTracking.toFixed(2)}em
+                </span>
+              </div>
+              <input
+                id="practice-setting-tracking"
+                type="range"
+                min="-0.02"
+                max="0.16"
+                step="0.01"
+                value={settings.hebrewTracking}
+                onChange={(e) => onUpdateSettings({ hebrewTracking: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-leading"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Leading (Line Height)
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewLeading.toFixed(2)}×
+                </span>
+              </div>
+              <input
+                id="practice-setting-leading"
+                type="range"
+                min="1.5"
+                max="2.8"
+                step="0.05"
+                value={settings.hebrewLeading}
+                onChange={(e) => onUpdateSettings({ hebrewLeading: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-verse-spacing"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Leading Between Verses
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.verseSpacing}px
+                </span>
+              </div>
+              <input
+                id="practice-setting-verse-spacing"
+                type="range"
+                min="0"
+                max="56"
+                step="2"
+                value={settings.verseSpacing}
+                onChange={(e) => onUpdateSettings({ verseSpacing: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+              <div className="mt-0.5 flex justify-between font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                <span>0px</span>
+                <span>16px</span>
+                <span>56px</span>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-word-spacing"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Word Spacing
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewWordSpacing >= 0 ? '+' : ''}
+                  {settings.hebrewWordSpacing.toFixed(2)}em
+                </span>
+              </div>
+              <input
+                id="practice-setting-word-spacing"
+                type="range"
+                min="-0.05"
+                max="0.5"
+                step="0.05"
+                value={settings.hebrewWordSpacing}
+                onChange={(e) => onUpdateSettings({ hebrewWordSpacing: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-8">
+      {/* Workspace Toolbar */}
+      <div className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          {/* Left: Reading Selector, Whole Torah Browser & Quiet Inline Progress Metadata */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-[220px] flex-1 sm:flex-none">
+              <label htmlFor="active-reading-select" className="sr-only">
+                Select Torah Reading
+              </label>
+              <select
+                id="active-reading-select"
+                value={activeReading.id}
+                onChange={(e) => onSelectReading(e.target.value)}
+                className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-sm font-semibold text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:focus:border-[#60A5FA]"
+              >
+                {readings.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              aria-label={
+                favorites.some((f) => f.readingId === activeReading.id)
+                  ? `Remove ${activeReading.title} from favorites`
+                  : `Add ${activeReading.title} to favorites`
+              }
+              aria-pressed={favorites.some((f) => f.readingId === activeReading.id)}
+              title={
+                favorites.some((f) => f.readingId === activeReading.id)
+                  ? 'Favorited (click to remove)'
+                  : 'Save reading to Favorites'
+              }
+              onClick={() =>
+                onToggleFavorite({
+                  readingId: activeReading.id,
+                  title: activeReading.title,
+                  hebrewTitle: activeReading.hebrewTitle,
+                  book: activeReading.book,
+                  sefariaRef: activeReading.sefariaRef,
+                  verseCount: activeReading.verses.length,
+                  addedAt: new Date().toISOString(),
+                })
+              }
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                favorites.some((f) => f.readingId === activeReading.id)
+                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#9A6B26] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#FCD34D]'
+              }`}
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${
+                  favorites.some((f) => f.readingId === activeReading.id) ? 'fill-current' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {favorites.some((f) => f.readingId === activeReading.id) ? 'Favorited' : 'Favorite'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowWholeTorahModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-3 py-2 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Whole Torah</span>
+            </button>
+
+            {activeReading.id !== currentParsha.readingId && (
+              <button
+                type="button"
+                onClick={onJumpToCurrentParsha}
+                title={`Jump to this Shabbat's reading (${currentParsha.shabbatDateLabel})`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#9A6B26]/40 bg-[#9A6B26]/10 px-2.5 py-2 text-xs font-medium text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/40 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
+              >
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>This Week: {currentParsha.displayName.replace(/^Parashat\s+/, '')}</span>
+              </button>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#696054] dark:text-[#A69C8E]">
+              <span className="font-mono-tabular">
+                {readingStats.mastered}/{readingStats.total} mastered
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-tabular">
+                {streakDays} {streakDays === 1 ? 'day' : 'days'} streak
+              </span>
+              {lastAutosavedAt && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span title={`Autosaved at ${new Date(lastAutosavedAt).toLocaleTimeString()}`}>
+                    Autosaved
+                  </span>
+                </>
+              )}
+              {(!isOnline || settings.synagogueOfflineMode) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-[#9A6B26] dark:text-[#E2B365]">
+                    <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Synagogue Offline Ready</span>
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Layout Mode, Guidance Mode, Utilities */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Layout Switcher */}
+            <div
+              role="group"
+              aria-label="Practice layout mode"
+              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+            >
+              {(
+                [
+                  { id: 'tikkun' as LayoutMode, label: 'Two-Column Tikkun' },
+                  { id: 'focus' as LayoutMode, label: 'Verse Focus' },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ layoutMode: mode.id })}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    settings.layoutMode === mode.id
+                      ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Guidance Mask Preset */}
+            <div
+              role="group"
+              aria-label="Guidance visibility preset"
+              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+            >
+              {PRACTICE_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onUpdateSettings({ practiceMode: m.id })}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    settings.practiceMode === m.id
+                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Color Coding Toggle */}
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })}
+              aria-pressed={settings.colorCodeTropes}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                settings.colorCodeTropes
+                  ? 'border-[#1E3A8A]/40 bg-[#1E3A8A]/8 text-[#1E3A8A] dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+              }`}
+            >
+              Trope Colors
+            </button>
+
+            {/* Bet/Vet Dagesh Clarity Quick Toggle */}
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
+              }
+              aria-pressed={settings.highlightBegedkefet}
+              title="Highlight dotted Begedkefet letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ) so they stand out from Vet, Chaf, Fey, Sav"
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                settings.highlightBegedkefet
+                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+              }`}
+            >
+              <span dir="rtl" className="font-hebrew-study-classic text-sm leading-none">
+                בּ/ב
+              </span>{' '}
+              <span>Bet/Vet</span>
+            </button>
+
+            {/* Script Font Switcher (Ashkenaz / Arizal / Sepharadi / Clear Nikud) */}
+            <div
+              role="group"
+              aria-label="Hebrew script font"
+              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+            >
+              {(
+                [
+                  {
+                    id: 'stam' as ScrollFont,
+                    label: 'Ashkenaz',
+                    title: 'Ashkenaz Ktav Stam (SoferStamAshkenaz — clear collision-free nikud & letters)',
+                  },
+                  {
+                    id: 'arizal' as ScrollFont,
+                    label: 'Arizal',
+                    title: 'Arizal / Chassidic Ktav Stam (crowned calligraphy scaled for clear nikud)',
+                  },
+                  {
+                    id: 'sepharadi' as ScrollFont,
+                    label: 'Sepharadi',
+                    title: 'Sepharadi Ktav Stam (SoferStamSefarad — collision-free nikud & ta\'amim)',
+                  },
+                  {
+                    id: 'classic' as ScrollFont,
+                    label: 'Clear Nikud',
+                    title: 'Clear Biblical print (Taamey Frank CLM) for easiest nikud & dagesh readability',
+                  },
+                ] as const
+              ).map((fontOpt) => (
+                <button
+                  key={fontOpt.id}
+                  type="button"
+                  title={fontOpt.title}
+                  aria-pressed={settings.scrollFont === fontOpt.id}
+                  onClick={() => handleSelectScriptFont(fontOpt.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    settings.scrollFont === fontOpt.id
+                      ? 'bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:bg-[#26231F] dark:text-[#FCD34D]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  {fontOpt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Settings Button */}
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Settings</span>
+            </button>
+
+            {/* Font Scale Stepper */}
+            <div className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#141311]">
+              <button
+                type="button"
+                aria-label="Decrease Hebrew text size"
+                onClick={() => handleDynamicScaleChange(settings.hebrewFontScale - 0.1)}
+                className="px-2 py-1.5 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+              >
+                A-
+              </button>
+              <span className="border-x border-[#E4DCCB] px-1.5 text-[11px] text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
+                <Type className="h-3 w-3" aria-hidden="true" />
+              </span>
+              <button
+                type="button"
+                aria-label="Increase Hebrew text size"
+                onClick={() => handleDynamicScaleChange(settings.hebrewFontScale + 0.1)}
+                className="px-2 py-1.5 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+              >
+                A+
+              </button>
+            </div>
+
+            {/* Pinned Verses Sidebar / Overlay Trigger */}
+            <button
+              type="button"
+              onClick={() => setShowPinnedDrawer(true)}
+              aria-label={`Open pinned verses (${pinnedVerses.length} saved)`}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                pinnedVerses.length > 0
+                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/10 text-[#854D0E] hover:bg-[#9A6B26]/18 dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D] dark:hover:bg-[#E2B365]/22'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+              }`}
+            >
+              <Pin
+                className={`h-3.5 w-3.5 ${pinnedVerses.length > 0 ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Pinned</span>
+              {pinnedVerses.length > 0 && (
+                <span className="rounded bg-[#FFFFFF]/80 px-1 font-mono-tabular text-[10px] font-semibold dark:bg-[#141311]/70">
+                  {pinnedVerses.length}
+                </span>
+              )}
+            </button>
+
+            {/* Save Practice Session */}
+            <button
+              type="button"
+              onClick={openSaveSession}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Save Session</span>
+            </button>
+
+            {/* Offline Mode Quick Switch */}
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ synagogueOfflineMode: !settings.synagogueOfflineMode })
+              }
+              aria-pressed={settings.synagogueOfflineMode}
+              title="Toggle Synagogue Offline Mode (disables network requests)"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                settings.synagogueOfflineMode
+                  ? 'border-[#9A6B26] bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365] dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+              }`}
+            >
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{settings.synagogueOfflineMode ? 'Shul Offline' : 'Offline Mode'}</span>
+            </button>
+
+            {/* Theme Toggle */}
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label={`Switch to ${settings.theme === 'dark' ? 'parchment light' : 'dim-light dark'} mode`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              {settings.theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-[#E2B365]" aria-hidden="true" />
+                  <span>Parchment</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-[#1E3A8A]" aria-hidden="true" />
+                  <span>Dark</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Active Session Filter Banner if launched from Saved Sessions */}
+        {rangeLimit && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4DCCB] pt-3 text-xs text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
+            <div>
+              Active Session:{' '}
+              <strong className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                {activeSessionName || 'Custom Range'}
+              </strong>{' '}
+              · Practicing verses {activeReading.verses[visibleStart]?.chapter}:
+              {activeReading.verses[visibleStart]?.verse}–{activeReading.verses[visibleEnd]?.chapter}:
+              {activeReading.verses[visibleEnd]?.verse}
+            </div>
+            <button
+              type="button"
+              onClick={onClearRangeLimit}
+              className="inline-flex items-center gap-1 font-medium text-[#1E3A8A] hover:underline dark:text-[#60A5FA]"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <span>Show Full Reading</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Main Content Area: Two-Column Tikkun OR Verse-by-Verse Focus */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Stage (Left / Top 8 Columns) */}
+        <div className="space-y-5 lg:col-span-8">
+          {settings.layoutMode === 'tikkun' ? (
+            /* CLASSIC TWO-COLUMN TIKKUN VIEW */
+            <section
+              className={
+                settings.hideVerseBoxes
+                  ? 'bg-transparent'
+                  : 'overflow-hidden rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#1E1C19]'
+              }
+            >
+              {/* Parsha Header */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-4 border-b border-[#E4DCCB] py-4 dark:border-[#332E27] ${
+                  settings.hideVerseBoxes
+                    ? 'px-1'
+                    : 'bg-[#FAF7F0]/70 px-6 dark:bg-[#141311]/70'
+                }`}
+              >
+                <div>
+                  <h1 className="font-display text-2xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    {activeReading.title}
+                  </h1>
+                  <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+                    {activeReading.subtitle}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes })
+                    }
+                    aria-pressed={settings.hideVerseBoxes}
+                    title="Remove or show borders and boxes around verses and columns"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      settings.hideVerseBoxes
+                        ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                        : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                    }`}
+                  >
+                    <AlignJustify className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{settings.hideVerseBoxes ? 'Show Boxes' : 'Remove Boxes'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns })
+                    }
+                    title="Switch left and right Tikkun columns"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      settings.swapTikkunColumns
+                        ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                        : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                    }`}
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Switch Columns</span>
+                  </button>
+
+                  {isTorahBook(activeReading.book) && !rangeLimit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ infiniteScroll: !settings.infiniteScroll })
+                      }
+                      aria-pressed={settings.infiniteScroll}
+                      title="Automatically continue scrolling into the next Torah chapters and parshiyot"
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        settings.infiniteScroll
+                          ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                          : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                      }`}
+                    >
+                      <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Infinite Scroll</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ veilStudyColumn: !settings.veilStudyColumn })
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      settings.veilStudyColumn
+                        ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white dark:border-[#60A5FA] dark:bg-[#60A5FA] dark:text-[#141311]'
+                        : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                    }`}
+                  >
+                    {settings.veilStudyColumn ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Reveal Study</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Veil Study</span>
+                      </>
+                    )}
+                  </button>
+                  <div
+                    dir="rtl"
+                    className={`hidden ${studyFontClass} text-2xl font-normal text-[#1C1917] sm:block dark:text-[#F2ECE1]`}
+                  >
+                    {activeReading.hebrewTitle}
+                  </div>
+                </div>
+              </div>
+
+              {/* Aliyot Quick-Jump Strip */}
+              {settings.showAliyot && parshaContext?.parsha.aliyot && parshaContext.parsha.aliyot.length > 0 && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 border-b border-[#E4DCCB] py-2.5 text-xs dark:border-[#332E27] ${
+                    settings.hideVerseBoxes
+                      ? 'px-1'
+                      : 'bg-[#FAF7F0]/45 px-5 dark:bg-[#141311]/45'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 font-semibold text-[#696054] dark:text-[#A69C8E]">
+                      Aliyot ({parshaContext.parsha.name}):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectAliyah(null)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        parshaContext.activeAliyahIndex === null
+                          ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                          : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                      }`}
+                    >
+                      Full Parsha
+                    </button>
+                    {parshaContext.parsha.aliyot.map((al, idx) => {
+                      const isCurrent = activeAliyahIndex === idx;
+                      return (
+                        <button
+                          key={al.ref}
+                          type="button"
+                          title={`${al.label} (${al.ref}) — click to jump`}
+                          onClick={() => void handleSelectAliyah(idx)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                            isCurrent
+                              ? 'border-[#9A6B26]/60 bg-[#9A6B26]/14 text-[#854D0E] dark:border-[#E2B365]/55 dark:bg-[#E2B365]/20 dark:text-[#FCD34D]'
+                              : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                          }`}
+                        >
+                          <span className="font-mono-tabular">{idx + 1}</span>
+                          <span dir="rtl" className="font-hebrew-study-classic text-xs leading-none">
+                            {al.hebrewLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {parshaContext.activeAliyahIndex === null && activeAliyahIndex !== null && (
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenSingleAliyah(activeAliyahIndex)}
+                      className="text-[11px] font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
+                    >
+                      Isolate Aliyah {activeAliyahIndex + 1}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Dynamic Font Size & Line Height Scale Bar */}
+              <div
+                className={`flex flex-col gap-2.5 border-b border-[#E4DCCB] py-2.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:border-[#332E27] ${
+                  settings.hideVerseBoxes
+                    ? 'px-1'
+                    : 'bg-[#FAF7F0]/55 px-5 dark:bg-[#141311]/55'
+                }`}
+              >
+                <div className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-2">
+                  {/* Dynamic Font Size Slider */}
+                  <div className="flex min-w-[200px] flex-1 items-center gap-2.5 sm:max-w-[270px]">
+                    <label
+                      htmlFor="tikkun-inline-font-scale"
+                      className="inline-flex shrink-0 items-center gap-1 font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      <Type className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+                      <span>Size</span>
+                    </label>
+                    <input
+                      id="tikkun-inline-font-scale"
+                      type="range"
+                      min={0.75}
+                      max={1.6}
+                      step={0.05}
+                      value={settings.hebrewFontScale}
+                      onChange={(e) => handleDynamicScaleChange(Number(e.target.value))}
+                      aria-label="Scale Hebrew font size"
+                      className="h-1.5 flex-1 cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                    />
+                    <span className="w-[74px] shrink-0 text-right font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      {Math.round(settings.hebrewFontScale * 100)}% · {tikkunFontPx}px
+                    </span>
+                  </div>
+
+                  {/* Line Height Slider */}
+                  <div className="flex min-w-[190px] flex-1 items-center gap-2.5 sm:max-w-[240px]">
+                    <label
+                      htmlFor="tikkun-inline-line-height"
+                      className="inline-flex shrink-0 items-center gap-1 font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      <MoveVertical className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
+                      <span>Line Height</span>
+                    </label>
+                    <input
+                      id="tikkun-inline-line-height"
+                      type="range"
+                      min={1.5}
+                      max={2.8}
+                      step={0.05}
+                      value={settings.hebrewLeading}
+                      onChange={(e) => {
+                        setSyncLeadingWithScale(false);
+                        onUpdateSettings({ hebrewLeading: Number(e.target.value) });
+                      }}
+                      aria-label="Adjust Hebrew line height"
+                      className="h-1.5 flex-1 cursor-pointer accent-[#9A6B26] dark:accent-[#E2B365]"
+                    />
+                    <span className="w-10 shrink-0 text-right font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      {settings.hebrewLeading.toFixed(2)}×
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setSyncLeadingWithScale((prev) => !prev)}
+                    aria-pressed={syncLeadingWithScale}
+                    title={
+                      syncLeadingWithScale
+                        ? 'Size slider automatically scales line height together'
+                        : 'Size and line height adjust independently'
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      syncLeadingWithScale
+                        ? 'border-[#1E3A8A]/40 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                        : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    {syncLeadingWithScale ? (
+                      <>
+                        <Link2 className="h-3 w-3" aria-hidden="true" />
+                        <span>Synced</span>
+                      </>
+                    ) : (
+                      <>
+                        <Unlink className="h-3 w-3" aria-hidden="true" />
+                        <span>Manual</span>
+                      </>
+                    )}
+                  </button>
+
+                  {(settings.hebrewFontScale !== 1.0 || settings.hebrewLeading !== 2.2) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSyncLeadingWithScale(true);
+                        onUpdateSettings({ hebrewFontScale: 1.0, hebrewLeading: 2.2 });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#696054] transition-colors hover:text-[#1C1917] whitespace-nowrap dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Column Headings (symmetric 1fr-auto-1fr matching verse rows below) */}
+              <div
+                className={`grid grid-cols-1 border-b border-[#E4DCCB] text-xs font-medium text-[#696054] md:grid-cols-[1fr_auto_1fr] dark:border-[#332E27] dark:text-[#A69C8E] ${
+                  settings.hideVerseBoxes
+                    ? 'bg-transparent'
+                    : 'bg-[#F3EDE1]/60 dark:bg-[#26231F]/60'
+                }`}
+              >
+                {settings.swapTikkunColumns ? (
+                  <>
+                    <div
+                      className={`flex items-center justify-between py-2.5 ${
+                        settings.hideVerseBoxes ? 'px-2' : 'px-5'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          Sefer Torah Scroll ({getScrollFontLabel(settings.scrollFont)})
+                        </span>
+                      </span>
+                      <span className={`${scrollFontClass} text-sm`} dir="rtl">
+                        כתיב ספר תורה
+                      </span>
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      style={{ width: `${Math.max(28, settings.columnGap)}px` }}
+                      className="hidden md:flex md:items-center md:justify-center"
+                    >
+                      {!settings.hideVerseBoxes && (
+                        <div className="h-full w-px bg-[#E4DCCB] dark:bg-[#332E27]" />
+                      )}
+                    </div>
+                    <div
+                      className={`flex items-center justify-between border-t border-[#E4DCCB] py-2.5 md:border-t-0 dark:border-[#332E27] ${
+                        settings.hideVerseBoxes ? 'px-2' : 'px-5'
+                      }`}
+                    >
+                      <span>
+                        Study Column ({PRACTICE_MODES.find((m) => m.id === settings.practiceMode)?.label})
+                      </span>
+                      <span className={`${studyFontClass} text-sm`} dir="rtl">
+                        ניקוד וטעמים
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className={`flex items-center justify-between py-2.5 ${
+                        settings.hideVerseBoxes ? 'px-2' : 'px-5'
+                      }`}
+                    >
+                      <span>
+                        Study Column ({PRACTICE_MODES.find((m) => m.id === settings.practiceMode)?.label})
+                      </span>
+                      <span className={`${studyFontClass} text-sm`} dir="rtl">
+                        ניקוד וטעמים
+                      </span>
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      style={{ width: `${Math.max(28, settings.columnGap)}px` }}
+                      className="hidden md:flex md:items-center md:justify-center"
+                    >
+                      {!settings.hideVerseBoxes && (
+                        <div className="h-full w-px bg-[#E4DCCB] dark:bg-[#332E27]" />
+                      )}
+                    </div>
+                    <div
+                      className={`flex items-center justify-between border-t border-[#E4DCCB] py-2.5 md:border-t-0 dark:border-[#332E27] ${
+                        settings.hideVerseBoxes ? 'px-2' : 'px-5'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          Sefer Torah Scroll ({getScrollFontLabel(settings.scrollFont)})
+                        </span>
+                      </span>
+                      <span className={`${scrollFontClass} text-sm`} dir="rtl">
+                        כתיב ספר תורה
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Trope Family, Ish Matzliach & Bet/Vet Key */}
+              {(settings.colorCodeTropes || settings.ishMatzliachMarks || settings.highlightBegedkefet) && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 border-b border-[#E4DCCB] py-2 text-[11px] text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E] ${
+                    settings.hideVerseBoxes ? 'px-2' : 'px-5'
+                  }`}
+                >
+                  {settings.colorCodeTropes && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {(['emperor', 'king', 'duke', 'servant'] as const).map((fam) => {
+                        const meta = TROPE_FAMILY_META[fam];
+                        return (
+                          <span
+                            key={fam}
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              isDark ? meta.darkText : meta.lightText
+                            }`}
+                          >
+                            <span aria-hidden="true">{meta.glyph}</span>
+                            <span>{meta.label}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(settings.ishMatzliachMarks || settings.highlightBegedkefet) && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {settings.ishMatzliachMarks && (
+                        <>
+                          <span className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                            Ish Matzliach:
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="font-hebrew-study-classic text-sm text-[#1C1917] overline decoration-[#1E3A8A] decoration-[1.5px] dark:text-[#F2ECE1] dark:decoration-[#60A5FA]">
+                              בְּ
+                            </span>
+                            <span>Shva Na</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="font-hebrew-study-classic text-sm text-[#1C1917] underline decoration-dotted decoration-[#9A6B26] decoration-[2px] underline-offset-[4px] dark:text-[#F2ECE1] dark:decoration-[#E2B365]">
+                              כָּ
+                            </span>
+                            <span>Kamatz Katan</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="font-hebrew-study-classic text-sm text-[#1C1917] underline decoration-[#881337]/70 decoration-[1.5px] underline-offset-[4px] dark:text-[#F2ECE1] dark:decoration-[#FB7185]/80">
+                              שָּׁ
+                            </span>
+                            <span>Dagesh</span>
+                          </span>
+                        </>
+                      )}
+                      {settings.highlightBegedkefet && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="rounded-[3px] bg-[#9A6B26]/16 px-1 font-hebrew-study-classic text-sm text-[#1C1917] dark:bg-[#E2B365]/22 dark:text-[#F2ECE1]">
+                            בּ
+                          </span>
+                          <span>Bet/Kaf/Pey/Tav (with dagesh)</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-hebrew-study-classic text-sm text-[#1C1917] dark:text-[#F2ECE1]">
+                            ב
+                          </span>
+                          <span>Vet/Chaf/Fey/Sav</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Dual-Column Verse Rows (identical width, baseline, typography, justification & inline flow on both sides) */}
+              <div
+                className={
+                  settings.hideVerseBoxes
+                    ? 'py-2'
+                    : 'divide-y divide-[#E4DCCB] dark:divide-[#332E27]'
+                }
+              >
+                {renderedStreamItems.map((verse, renderIdx) => {
+                  const prevVerse = renderIdx > 0 ? renderedStreamItems[renderIdx - 1] : null;
+                  const words = parsedRenderedMap.get(verse.streamIndex) ?? [];
+                  const isActiveVerse = verse.streamIndex === activeStreamIdx;
+                  const vMastery = progress[verse.verseKey]?.status ?? 'not_started';
+                  const isVeiled = settings.veilStudyColumn && peekedVerseIdx !== verse.streamIndex;
+                  const halfGap = Math.round(settings.verseSpacing / 2);
+                  const spineWidth = Math.max(28, settings.columnGap);
+
+                  // Identical text typography style shared by both Study and Scroll columns
+                  const sharedTikkunTextStyle: React.CSSProperties = {
+                    fontSize: `${tikkunFontPx}px`,
+                    ...hebrewTypoStyle,
+                    textAlign: settings.justifyTikkun ? 'justify' : 'right',
+                    textAlignLast: 'right',
+                  };
+
+                  // Detect Parsha, Aliyah, or Chapter milestone headers inside the continuous stream
+                  const parshaBoundary =
+                    renderIdx > 0 && isTorahBook(verse.book)
+                      ? getParshaStartingAt(verse.book, verse.chapter, verse.verse)
+                      : null;
+                  const aliyahBoundary =
+                    settings.showAliyot && isTorahBook(verse.book)
+                      ? getAliyahStartingAt(verse.book, verse.chapter, verse.verse)
+                      : null;
+                  const chapterChanged =
+                    prevVerse !== null &&
+                    (prevVerse.chapter !== verse.chapter || prevVerse.book !== verse.book);
+                  const showMilestone = Boolean(parshaBoundary || aliyahBoundary || chapterChanged);
+
+                  const colPaddingX = settings.hideVerseBoxes ? 'px-2' : 'px-5';
+
+                  const studyColumn = (
+                    <div
+                      key="study"
+                      dir="rtl"
+                      style={{
+                        paddingTop: `${halfGap}px`,
+                        paddingBottom: `${halfGap}px`,
+                      }}
+                      className={`min-w-0 ${colPaddingX}`}
+                    >
+                      <div
+                        style={sharedTikkunTextStyle}
+                        className={`${
+                          settings.practiceMode === 'scroll' ? scrollFontClass : studyFontClass
+                        } transition-all duration-150 ${
+                          isVeiled ? 'select-none opacity-15 blur-[5px]' : 'opacity-100 blur-0'
+                        }`}
+                      >
+                        {words.map((word, wIdx) => {
+                          const isWordPlaying = isActiveVerse && playingWordIndex === word.index;
+                          const isWordSelected = isActiveVerse && selectedWordIndex === word.index;
+                          const isPeeked = peekedWordKey === `${verse.streamIndex}:${word.index}`;
+                          const displayStr = isPeeked
+                            ? word.full
+                            : formatWordForMode(word, settings.practiceMode);
+                          const showIshOnWord =
+                            settings.ishMatzliachMarks &&
+                            (isPeeked ||
+                              settings.practiceMode === 'full' ||
+                              settings.practiceMode === 'vowels');
+
+                          const showBegedkefetOnWord =
+                            settings.highlightBegedkefet &&
+                            (isPeeked ||
+                              settings.practiceMode === 'full' ||
+                              settings.practiceMode === 'vowels');
+
+                          return (
+                            <React.Fragment key={word.index}>
+                              {wIdx > 0 ? ' ' : ''}
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWordClick(verse, word);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleWordClick(verse, word);
+                                  }
+                                }}
+                                className={`cursor-pointer rounded transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
+                                  isPeeked ? studyFontClass : ''
+                                } ${getWordToneClass(word, isDark)} ${
+                                  isWordPlaying
+                                    ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
+                                    : isWordSelected
+                                      ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                      : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                                }`}
+                              >
+                                <HebrewRichWord
+                                  text={displayStr}
+                                  showIshMatzliach={showIshOnWord}
+                                  highlightBegedkefet={showBegedkefetOnWord}
+                                />
+                              </span>
+                            </React.Fragment>
+                          );
+                        })}
+                        {verse.parshaBreak && (
+                          <span
+                            title={
+                              verse.parshaBreak === 'petucha'
+                                ? 'Petucha (Open paragraph break)'
+                                : 'Setuma (Closed paragraph break)'
+                            }
+                            className="mr-2 font-sans text-xs font-semibold text-[#9A6B26] dark:text-[#E2B365]"
+                          >
+                            {verse.parshaBreak === 'petucha' ? '{פ}' : '{ס}'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+
+                  const scrollColumn = (
+                    <div
+                      key="scroll"
+                      dir="rtl"
+                      style={{
+                        paddingTop: `${halfGap}px`,
+                        paddingBottom: `${halfGap}px`,
+                      }}
+                      className={`min-w-0 ${colPaddingX}`}
+                    >
+                      <div
+                        style={sharedTikkunTextStyle}
+                        className={`${scrollFontClass} text-[#1C1917] dark:text-[#F2ECE1]`}
+                      >
+                        {words.map((word, wIdx) => {
+                          const isWordPlaying = isActiveVerse && playingWordIndex === word.index;
+                          const isWordSelected = isActiveVerse && selectedWordIndex === word.index;
+
+                          return (
+                            <React.Fragment key={word.index}>
+                              {wIdx > 0 ? ' ' : ''}
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWordClick(verse, word);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    handleWordClick(verse, word);
+                                  }
+                                }}
+                                className={`cursor-pointer rounded transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
+                                  isWordPlaying
+                                    ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
+                                    : isWordSelected
+                                      ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                      : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                                }`}
+                              >
+                                {word.scroll}
+                              </span>
+                            </React.Fragment>
+                          );
+                        })}
+                        {verse.parshaBreak && (
+                          <span
+                            title={
+                              verse.parshaBreak === 'petucha'
+                                ? 'Petucha (Open paragraph break)'
+                                : 'Setuma (Closed paragraph break)'
+                            }
+                            className="mr-2 font-sans text-xs font-semibold text-[#9A6B26] dark:text-[#E2B365]"
+                          >
+                            {verse.parshaBreak === 'petucha' ? '{פ}' : '{ס}'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+
+                  const isVersePinned = pinnedIdSet.has(getPinIdForStreamVerse(verse));
+
+                  const centerSpine = (
+                    <div
+                      key="spine"
+                      style={{
+                        width: `${spineWidth}px`,
+                        paddingTop: `${halfGap}px`,
+                        paddingBottom: `${halfGap}px`,
+                      }}
+                      className="relative hidden select-none flex-col items-center justify-start md:flex"
+                    >
+                      {!settings.hideVerseBoxes && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#E4DCCB] dark:bg-[#332E27]"
+                        />
+                      )}
+                      <span
+                        title={`${verse.book} ${verse.chapter}:${verse.verse}`}
+                        className={`relative z-10 mt-1 rounded px-1 font-mono-tabular text-[10px] font-semibold leading-tight text-[#696054] dark:text-[#A69C8E] ${
+                          settings.hideVerseBoxes
+                            ? 'bg-transparent'
+                            : 'bg-[#FFFFFF] dark:bg-[#1E1C19]'
+                        }`}
+                      >
+                        {toHebrewNumeral(verse.verse)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTogglePinVerse(buildPinDraftForVerse(verse));
+                        }}
+                        aria-pressed={isVersePinned}
+                        aria-label={
+                          isVersePinned
+                            ? `Unpin ${verse.book} ${verse.chapter}:${verse.verse}`
+                            : `Pin ${verse.book} ${verse.chapter}:${verse.verse}`
+                        }
+                        title={
+                          isVersePinned
+                            ? 'Pinned verse — click to unpin'
+                            : `Pin ${verse.book} ${verse.chapter}:${verse.verse}`
+                        }
+                        className={`relative z-10 mt-1 rounded p-0.5 transition-opacity ${
+                          settings.hideVerseBoxes
+                            ? 'bg-transparent'
+                            : 'bg-[#FFFFFF] dark:bg-[#1E1C19]'
+                        } ${
+                          isVersePinned
+                            ? 'text-[#9A6B26] opacity-100 dark:text-[#E2B365]'
+                            : 'text-[#696054]/55 opacity-0 group-hover/verse:opacity-100 hover:text-[#1E3A8A] focus-visible:opacity-100 dark:text-[#A69C8E]/55 dark:hover:text-[#60A5FA]'
+                        }`}
+                      >
+                        <Pin
+                          className={`h-3 w-3 ${isVersePinned ? 'fill-current' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {vMastery === 'mastered' && (
+                        <span
+                          title="Mastered"
+                          className="relative z-10 mt-1 text-[#166534] dark:text-[#86EFAC]"
+                        >
+                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      )}
+                      {vMastery === 'review' && (
+                        <span
+                          title="Needs Review"
+                          className="relative z-10 mt-1 text-[#854D0E] dark:text-[#FCD34D]"
+                        >
+                          <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      )}
+                      {settings.veilStudyColumn && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPeekedVerseIdx((prev) =>
+                              prev === verse.streamIndex ? null : verse.streamIndex
+                            );
+                          }}
+                          className={`relative z-10 mt-1 rounded px-1 text-[10px] font-medium text-[#1E3A8A] hover:underline dark:text-[#60A5FA] ${
+                            settings.hideVerseBoxes
+                              ? 'bg-transparent'
+                              : 'bg-[#FFFFFF] dark:bg-[#1E1C19]'
+                          }`}
+                        >
+                          {peekedVerseIdx === verse.streamIndex ? 'Hide' : 'Peek'}
+                        </button>
+                      )}
+                    </div>
+                  );
+
+                  return (
+                    <React.Fragment key={`${verse.verseKey}-${verse.streamIndex}`}>
+                      {showMilestone && (
+                        <div
+                          className={`flex items-center justify-between gap-3 py-2 text-xs ${
+                            settings.hideVerseBoxes
+                              ? 'mt-3 border-b border-[#E4DCCB]/70 px-2 dark:border-[#332E27]/70'
+                              : aliyahBoundary
+                                ? 'bg-[#9A6B26]/[0.07] px-5 dark:bg-[#E2B365]/[0.08]'
+                                : 'bg-[#FAF7F0] px-5 dark:bg-[#141311]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2 font-medium text-[#1C1917] dark:text-[#F2ECE1]">
+                            {parshaBoundary && (
+                              <>
+                                <span className="font-display text-sm font-semibold text-[#1E3A8A] dark:text-[#60A5FA]">
+                                  Parashat {parshaBoundary.name}
+                                </span>
+                                <span aria-hidden="true" className="text-[#696054] dark:text-[#A69C8E]">
+                                  ·
+                                </span>
+                              </>
+                            )}
+                            {aliyahBoundary ? (
+                              <>
+                                <span className="font-semibold text-[#854D0E] dark:text-[#FCD34D]">
+                                  {aliyahBoundary.label}
+                                </span>
+                                <span aria-hidden="true" className="text-[#696054] dark:text-[#A69C8E]">
+                                  ·
+                                </span>
+                                <span className="font-mono-tabular text-[#696054] dark:text-[#A69C8E]">
+                                  {verse.book} {verse.chapter}:{verse.verse}
+                                </span>
+                              </>
+                            ) : (
+                              <span>
+                                {verse.book} — Chapter {verse.chapter}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            dir="rtl"
+                            className={`${studyFontClass} text-base text-[#9A6B26] dark:text-[#E2B365]`}
+                          >
+                            {parshaBoundary && aliyahBoundary
+                              ? `פָּרָשַׁת ${parshaBoundary.hebrewName} · ${aliyahBoundary.hebrewLabel}`
+                              : parshaBoundary
+                                ? `פָּרָשַׁת ${parshaBoundary.hebrewName}`
+                                : aliyahBoundary
+                                  ? `${aliyahBoundary.hebrewLabel} · פרק ${toSimpleHebrewChapter(verse.chapter)}`
+                                  : `פרק ${toSimpleHebrewChapter(verse.chapter)}`}
+                          </div>
+                        </div>
+                      )}
+
+                      <div
+                        id={`verse-row-${verse.streamIndex}`}
+                        onClick={() => selectStreamItem(verse)}
+                        className={`group/verse grid cursor-pointer grid-cols-1 transition-colors md:grid-cols-[1fr_auto_1fr] ${
+                          isActiveVerse
+                            ? settings.hideVerseBoxes
+                              ? 'rounded-md bg-[#1E3A8A]/[0.035] dark:bg-[#60A5FA]/[0.05]'
+                              : 'bg-[#1E3A8A]/[0.04] dark:bg-[#60A5FA]/[0.06]'
+                            : settings.hideVerseBoxes
+                              ? 'rounded-md hover:bg-[#F3EDE1]/45 dark:hover:bg-[#26231F]/35'
+                              : 'hover:bg-[#FAF7F0] dark:hover:bg-[#26231F]/40'
+                        }`}
+                      >
+                        {/* Mobile-only compact verse metadata bar */}
+                        <div
+                          className={`flex items-center justify-between pt-2 text-[11px] text-[#696054] md:hidden dark:text-[#A69C8E] ${colPaddingX}`}
+                        >
+                          <span className="font-mono-tabular font-semibold">
+                            {verse.chapter}:{verse.verse} ({toHebrewNumeral(verse.verse)})
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePinVerse(buildPinDraftForVerse(verse));
+                              }}
+                              aria-pressed={isVersePinned}
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                isVersePinned
+                                  ? 'bg-[#9A6B26]/14 text-[#854D0E] dark:bg-[#E2B365]/20 dark:text-[#FCD34D]'
+                                  : 'text-[#696054] hover:text-[#1E3A8A] dark:text-[#A69C8E] dark:hover:text-[#60A5FA]'
+                              }`}
+                            >
+                              <Pin
+                                className={`h-3 w-3 ${isVersePinned ? 'fill-current' : ''}`}
+                                aria-hidden="true"
+                              />
+                              <span>{isVersePinned ? 'Pinned' : 'Pin'}</span>
+                            </button>
+                            {vMastery === 'mastered' && (
+                              <span className="inline-flex items-center gap-1 text-[#166534] dark:text-[#86EFAC]">
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                <span>Mastered</span>
+                              </span>
+                            )}
+                            {settings.veilStudyColumn && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPeekedVerseIdx((prev) =>
+                                    prev === verse.streamIndex ? null : verse.streamIndex
+                                  );
+                                }}
+                                className="text-[#1E3A8A] hover:underline dark:text-[#60A5FA]"
+                              >
+                                {peekedVerseIdx === verse.streamIndex ? 'Re-veil' : 'Peek'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {settings.swapTikkunColumns ? (
+                          <>
+                            {scrollColumn}
+                            {centerSpine}
+                            {studyColumn}
+                          </>
+                        ) : (
+                          <>
+                            {studyColumn}
+                            {centerSpine}
+                            {scrollColumn}
+                          </>
+                        )}
+
+                        {settings.showEnglish && verse.english && !isVeiled && (
+                          <p
+                            dir="ltr"
+                            className={`pb-2 text-xs leading-relaxed text-[#696054] md:col-span-3 dark:text-[#A69C8E] ${colPaddingX}`}
+                          >
+                            <span className="mr-1.5 font-mono-tabular text-[11px] font-semibold">
+                              {verse.chapter}:{verse.verse}
+                            </span>
+                            {verse.english}
+                          </p>
+                        )}
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+
+              {/* Infinite Scroll Sentinel & Footer Status */}
+              {settings.infiniteScroll && (
+                <div
+                  ref={loadMoreSentinelRef}
+                  className={`flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-[#696054] dark:text-[#A69C8E] ${
+                    settings.hideVerseBoxes
+                      ? 'border-t border-[#E4DCCB]/60 dark:border-[#332E27]/60'
+                      : 'border-t border-[#E4DCCB] bg-[#FAF7F0]/50 dark:border-[#332E27] dark:bg-[#141311]/50'
+                  }`}
+                >
+                  {isLoadingNextChunk ? (
+                    <div className="inline-flex items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+                      <span>Loading next Torah chapter offline...</span>
+                    </div>
+                  ) : reachedEndOfTorah ? (
+                    <div className="space-y-2">
+                      <div className={`${studyFontClass} text-lg text-[#9A6B26] dark:text-[#E2B365]`}>
+                        חֲזַק חֲזַק וְנִתְחַזֵּק
+                      </div>
+                      <p>Reached the end of Sefer Devarim (Deuteronomy 34:12).</p>
+                      <button
+                        type="button"
+                        onClick={() => void handleRestartFromBereshit()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#60A5FA]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Begin Again from Bereshit 1:1</span>
+                      </button>
+                    </div>
+                  ) : effectiveRenderedCount < streamItems.length ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRenderedCount((prev) => Math.min(streamItems.length, prev + 36))
+                      }
+                      className="rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1]"
+                    >
+                      Show More Verses ({streamItems.length - effectiveRenderedCount} remaining in selection)
+                    </button>
+                  ) : canInfiniteExtend ? (
+                    <button
+                      type="button"
+                      onClick={() => void loadNextChunk()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#60A5FA]"
+                    >
+                      <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Continue to Next Torah Chapter</span>
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          ) : (
+            /* VERSE-BY-VERSE FOCUS VIEW */
+            <section className="space-y-5">
+              {/* Main Verse Stage */}
+              <div
+                className={
+                  settings.hideVerseBoxes
+                    ? 'py-2'
+                    : 'rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 sm:p-8 dark:border-[#332E27] dark:bg-[#1E1C19]'
+                }
+              >
+                {/* Verse Navigation Bar */}
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E4DCCB] pb-4 dark:border-[#332E27]">
+                  <div>
+                    <h1 className="font-display text-xl font-semibold text-[#1C1917] sm:text-2xl dark:text-[#F2ECE1]">
+                      {currentVerse.baseVerseIdx === null
+                        ? `${currentVerse.book} — Chapter ${currentVerse.chapter}`
+                        : activeReading.title}
+                    </h1>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#696054] dark:text-[#A69C8E]">
+                      <span className="font-mono-tabular font-medium text-[#1C1917] dark:text-[#F2ECE1]">
+                        {currentVerse.book} {currentVerse.chapter}:{currentVerse.verse} ({toHebrewNumeral(currentVerse.verse)})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">
+                        Verse {activeStreamIdx + 1} of {streamItems.length}
+                      </span>
+                      {currentVerse.parshaBreak && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            Ends with {currentVerse.parshaBreak === 'petucha' ? 'Petucha {פ}' : 'Setuma {ס}'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onTogglePinVerse(buildPinDraftForVerse(currentVerse))}
+                      aria-pressed={isCurrentVersePinned}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                        isCurrentVersePinned
+                          ? 'border-[#9A6B26]/55 bg-[#9A6B26]/14 text-[#854D0E] dark:border-[#E2B365]/55 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
+                          : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                      }`}
+                    >
+                      <Pin
+                        className={`h-3.5 w-3.5 ${isCurrentVersePinned ? 'fill-current' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{isCurrentVersePinned ? 'Pinned' : 'Pin Verse'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes })
+                      }
+                      aria-pressed={settings.hideVerseBoxes}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                        settings.hideVerseBoxes
+                          ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                          : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                      }`}
+                    >
+                      <AlignJustify className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{settings.hideVerseBoxes ? 'Show Boxes' : 'Remove Boxes'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={activeStreamIdx <= 0}
+                      onClick={() => {
+                        if (activeStreamIdx > 0) {
+                          selectStreamItem(streamItems[activeStreamIdx - 1]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+                    >
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      <span>Previous</span>
+                    </button>
+
+                    <label htmlFor="focus-verse-jump" className="sr-only">
+                      Jump to verse
+                    </label>
+                    <select
+                      id="focus-verse-jump"
+                      value={activeStreamIdx}
+                      onChange={(e) => {
+                        const target = streamItems[Number(e.target.value)];
+                        if (target) selectStreamItem(target);
+                      }}
+                      className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-2 font-mono-tabular text-xs text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+                    >
+                      {streamItems.map((v) => (
+                        <option key={`${v.verseKey}-${v.streamIndex}`} value={v.streamIndex}>
+                          {v.chapter}:{v.verse}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={
+                        activeStreamIdx >= streamItems.length - 1 &&
+                        (!canInfiniteExtend || reachedEndOfTorah || isLoadingNextChunk)
+                      }
+                      onClick={() => void handleAdvanceFocusVerse()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Aliyot Quick-Jump Bar in Verse Focus Mode */}
+                {settings.showAliyot && parshaContext?.parsha.aliyot && parshaContext.parsha.aliyot.length > 0 && (
+                  <div className="mb-5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="mr-1 font-semibold text-[#696054] dark:text-[#A69C8E]">
+                      Aliyot:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectAliyah(null)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        parshaContext.activeAliyahIndex === null
+                          ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                          : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+                      }`}
+                    >
+                      Full
+                    </button>
+                    {parshaContext.parsha.aliyot.map((al, idx) => (
+                      <button
+                        key={al.ref}
+                        type="button"
+                        title={`${al.label} (${al.ref})`}
+                        onClick={() => void handleSelectAliyah(idx)}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          activeAliyahIndex === idx
+                            ? 'border-[#9A6B26]/60 bg-[#9A6B26]/14 text-[#854D0E] dark:border-[#E2B365]/55 dark:bg-[#E2B365]/20 dark:text-[#FCD34D]'
+                            : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]'
+                        }`}
+                      >
+                        <span className="font-mono-tabular">{idx + 1}</span>
+                        <span dir="rtl" className="font-hebrew-study-classic text-xs leading-none">
+                          {al.hebrewLabel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Practice Mode Contextual Instruction */}
+                {settings.practiceMode === 'scroll' && (
+                  <p className="mb-4 text-xs text-[#696054] dark:text-[#A69C8E]">
+                    Sefer Torah Test Mode: Vowels and cantillation marks are hidden. Click any word to briefly peek its vowels, trope mark, and melody.
+                  </p>
+                )}
+
+                {/* Interactive Hebrew Stage: Grouped Clauses, Unboxed Continuous Text, or Unified Scroll Line */}
+                {settings.practiceMode === 'scroll' ? (
+                  <div
+                    dir="rtl"
+                    style={{ fontSize: `${hebrewFontPx}px`, ...hebrewTypoStyle }}
+                    className={`${scrollFontClass} flex flex-wrap gap-x-3 gap-y-3 ${
+                      settings.hideVerseBoxes
+                        ? 'py-2'
+                        : 'rounded-xl border border-[#E4DCCB] bg-[#FAF7F0] p-6 dark:border-[#332E27] dark:bg-[#141311]'
+                    }`}
+                  >
+                    {parsedCurrentWords.map((word) => {
+                      const isWordPlaying = playingWordIndex === word.index;
+                      const isWordSelected = selectedWordIndex === word.index;
+                      const isPeeked = peekedWordKey === `${currentVerse.streamIndex}:${word.index}`;
+                      return (
+                        <button
+                          key={word.index}
+                          type="button"
+                          onClick={() => handleWordClick(currentVerse, word)}
+                          className={`rounded-lg px-2 py-1 transition-all ${
+                            isPeeked
+                              ? `${studyFontClass} bg-[#1E3A8A]/12 text-[#1E3A8A] ring-1 ring-[#1E3A8A]/40 dark:bg-[#60A5FA]/20 dark:text-[#93C5FD]`
+                              : 'text-[#1C1917] hover:bg-[#F3EDE1] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                          } ${
+                            isWordPlaying
+                              ? 'ring-2 ring-[#1E3A8A] dark:ring-[#60A5FA]'
+                              : isWordSelected
+                                ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/18'
+                                : ''
+                          }`}
+                        >
+                          {isPeeked ? (
+                            <HebrewRichWord
+                              text={word.full}
+                              showIshMatzliach={settings.ishMatzliachMarks}
+                              highlightBegedkefet={settings.highlightBegedkefet}
+                            />
+                          ) : (
+                            word.scroll
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : settings.hideVerseBoxes ? (
+                  /* Boxless continuous RTL flow in Verse Focus mode */
+                  <div
+                    dir="rtl"
+                    style={{ fontSize: `${hebrewFontPx}px`, ...hebrewTypoStyle }}
+                    className={`${studyFontClass} flex flex-wrap items-baseline gap-x-2.5 gap-y-1 py-2`}
+                  >
+                    {parsedCurrentWords.map((word) => {
+                      const isWordPlaying = playingWordIndex === word.index;
+                      const isWordSelected = selectedWordIndex === word.index;
+                      const displayStr = formatWordForMode(word, settings.practiceMode);
+                      const showIshOnWord =
+                        settings.ishMatzliachMarks &&
+                        (settings.practiceMode === 'full' ||
+                          settings.practiceMode === 'vowels');
+                      return (
+                        <button
+                          key={word.index}
+                          type="button"
+                          onClick={() => handleWordClick(currentVerse, word)}
+                          className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${getWordToneClass(
+                            word,
+                            isDark
+                          )} ${
+                            isWordPlaying
+                              ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
+                              : isWordSelected
+                                ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                          }`}
+                        >
+                          <HebrewRichWord
+                            text={displayStr}
+                            showIshMatzliach={showIshOnWord}
+                            highlightBegedkefet={
+                              settings.highlightBegedkefet &&
+                              (settings.practiceMode === 'full' ||
+                                settings.practiceMode === 'vowels')
+                            }
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div dir="rtl" className="flex flex-wrap gap-3">
+                    {clauses.map((clause) => {
+                      const endingTrope = clause.endingTropeId
+                        ? TROPE_BY_ID[clause.endingTropeId]
+                        : null;
+                      const famMeta = clause.endingFamily
+                        ? TROPE_FAMILY_META[clause.endingFamily]
+                        : TROPE_FAMILY_META.servant;
+
+                      return (
+                        <div
+                          key={clause.id}
+                          className={`flex flex-col justify-between rounded-xl border px-4 py-3 ${
+                            settings.colorCodeTropes
+                              ? `${isDark ? famMeta.darkBg : famMeta.lightBg} ${
+                                  isDark ? famMeta.darkBorder : famMeta.lightBorder
+                                }`
+                              : 'border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#141311]'
+                          }`}
+                        >
+                          <div
+                            style={{ fontSize: `${hebrewFontPx}px`, ...hebrewTypoStyle }}
+                            className={`${studyFontClass} flex flex-wrap items-baseline gap-x-2 gap-y-1`}
+                          >
+                            {clause.words.map((word) => {
+                              const isWordPlaying = playingWordIndex === word.index;
+                              const isWordSelected = selectedWordIndex === word.index;
+                              const displayStr = formatWordForMode(word, settings.practiceMode);
+                              const showIshOnWord =
+                                settings.ishMatzliachMarks &&
+                                (settings.practiceMode === 'full' ||
+                                  settings.practiceMode === 'vowels');
+                              return (
+                                <button
+                                  key={word.index}
+                                  type="button"
+                                  onClick={() => handleWordClick(currentVerse, word)}
+                                  className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${getWordToneClass(
+                                    word,
+                                    isDark
+                                  )} ${
+                                    isWordPlaying
+                                      ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
+                                      : isWordSelected
+                                        ? 'bg-[#FFFFFF]/80 ring-1 ring-[#9A6B26]/50 dark:bg-[#26231F] dark:ring-[#E2B365]/60'
+                                        : 'hover:bg-[#FFFFFF]/70 dark:hover:bg-[#26231F]/80'
+                                  }`}
+                                >
+                                  <HebrewRichWord
+                                    text={displayStr}
+                                    showIshMatzliach={showIshOnWord}
+                                    highlightBegedkefet={
+                                      settings.highlightBegedkefet &&
+                                      (settings.practiceMode === 'full' ||
+                                        settings.practiceMode === 'vowels')
+                                    }
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Clause Ending Trope Footnote */}
+                          {endingTrope && settings.practiceMode !== 'vowels' && (
+                            <div
+                              dir="ltr"
+                              className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-[#696054] dark:text-[#A69C8E]"
+                            >
+                              <span>{endingTrope.familyGlyph}</span>
+                              <span className="font-medium">{endingTrope.ashkenazName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{endingTrope.pauseStrength}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* English Translation Toggle & Line */}
+                {currentVerse.english && (
+                  <div className="mt-5 flex items-start justify-between gap-4 border-t border-[#E4DCCB] pt-4 dark:border-[#332E27]">
+                    {settings.showEnglish ? (
+                      <p className="text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+                        {currentVerse.english}
+                      </p>
+                    ) : (
+                      <p className="text-xs italic text-[#696054] dark:text-[#A69C8E]">
+                        English translation hidden for focused Hebrew reading
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings({ showEnglish: !settings.showEnglish })}
+                      className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap shrink-0 dark:text-[#60A5FA]"
+                    >
+                      {settings.showEnglish ? 'Hide English' : 'Show English'}
+                    </button>
+                  </div>
+                )}
+
+                {/* Live RTL Melodic Contour */}
+                <div className="mt-6">
+                  <VerseContour
+                    words={parsedCurrentWords}
+                    activeWordIndex={playingWordIndex}
+                    selectedWordIndex={selectedWordIndex}
+                    isDark={isDark}
+                    onSelectWord={(idx) => {
+                      const w = parsedCurrentWords[idx];
+                      if (w) handleWordClick(currentVerse, w);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Beginner & Chabad Reading Commentary */}
+              {currentVerse.chabadNote && (
+                <div
+                  className={
+                    settings.hideVerseBoxes
+                      ? 'border-t border-[#E4DCCB] pt-4 dark:border-[#332E27]'
+                      : 'rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]'
+                  }
+                >
+                  <h2 className="font-display text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    Ashkenazic &amp; Chabad Verse Guidance
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+                    {currentVerse.chabadNote}
+                  </p>
+                </div>
+              )}
+
+              {/* Compact Sefer Torah Scroll Strip underneath Focus Stage for comparison */}
+              {settings.practiceMode !== 'scroll' && (
+                <div
+                  className={
+                    settings.hideVerseBoxes
+                      ? 'border-t border-[#E4DCCB] pt-4 dark:border-[#332E27]'
+                      : 'rounded-xl border border-[#E4DCCB] bg-[#FAF7F0] p-5 dark:border-[#332E27] dark:bg-[#141311]'
+                  }
+                >
+                  <div className="mb-2 flex items-center justify-between text-xs text-[#696054] dark:text-[#A69C8E]">
+                    <span>
+                      Unvocalized Sefer Torah Preview ({settings.useStamFont ? 'Stam' : 'Classic'})
+                    </span>
+                    <span className={`${scrollFontClass} text-sm`} dir="rtl">
+                      כתיב ספר תורה
+                    </span>
+                  </div>
+                  <div
+                    dir="rtl"
+                    style={{
+                      fontSize: `${Math.round(hebrewFontPx * 0.92)}px`,
+                      ...hebrewTypoStyle,
+                      textAlign: settings.justifyTikkun ? 'justify' : 'right',
+                      textAlignLast: 'right',
+                    }}
+                    className={`${scrollFontClass} text-[#1C1917] dark:text-[#F2ECE1]`}
+                  >
+                    {stripToScroll(currentVerse.hebrew)}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* Control & Concept Deck (Right 4 Columns) */}
+        <div className="lg:col-span-4">{renderControlDeck()}</div>
+      </div>
+
+      {/* Save Practice Session Modal */}
+      {showSaveSessionModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-session-modal-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 shadow-xl dark:border-[#332E27] dark:bg-[#1E1C19]">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="save-session-modal-title"
+                  className="font-display text-lg font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
+                >
+                  Save Reusable Practice Session
+                </h2>
+                <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+                  Saves your current layout, guidance preset, tempo, and verse range for daily repetition.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSaveSessionModal(false)}
+                aria-label="Close modal"
+                className="rounded-md p-1 text-[#696054] hover:bg-[#F3EDE1] dark:text-[#A69C8E] dark:hover:bg-[#26231F]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={submitSaveSession} className="mt-4 space-y-4">
+              <div>
+                <label
+                  htmlFor="quick-session-name"
+                  className="mb-1 block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                >
+                  Session Name
+                </label>
+                <input
+                  id="quick-session-name"
+                  type="text"
+                  required
+                  value={sessionTitle}
+                  onChange={(e) => setSessionTitle(e.target.value)}
+                  placeholder="e.g., Shabbat Morning Rishon Drill"
+                  className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="quick-session-start"
+                    className="mb-1 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+                  >
+                    Start Verse
+                  </label>
+                  <select
+                    id="quick-session-start"
+                    value={sessionStart}
+                    onChange={(e) => setSessionStart(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-2 font-mono-tabular text-xs text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+                  >
+                    {activeReading.verses.map((v, i) => (
+                      <option key={`${v.chapter}:${v.verse}`} value={i}>
+                        {v.chapter}:{v.verse}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="quick-session-end"
+                    className="mb-1 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+                  >
+                    End Verse
+                  </label>
+                  <select
+                    id="quick-session-end"
+                    value={sessionEnd}
+                    onChange={(e) => setSessionEnd(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-2 font-mono-tabular text-xs text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+                  >
+                    {activeReading.verses.map((v, i) => (
+                      <option key={`${v.chapter}:${v.verse}`} value={i}>
+                        {v.chapter}:{v.verse}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="quick-session-notes"
+                  className="mb-1 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Personal Study Reminder (Optional)
+                </label>
+                <textarea
+                  id="quick-session-notes"
+                  rows={2}
+                  value={sessionNotes}
+                  onChange={(e) => setSessionNotes(e.target.value)}
+                  placeholder="e.g., Watch Kamatz Katan and slow down on Zarko-Segol."
+                  className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-sm text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveSessionModal(false)}
+                  className="rounded-lg border border-[#E4DCCB] px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#172E6E] dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+                >
+                  Save Session
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      <SettingsModal
+        isOpen={showSettingsModal}
+        settings={settings}
+        onUpdateSettings={onUpdateSettings}
+        onClose={() => setShowSettingsModal(false)}
+      />
+      <WholeTorahPickerModal
+        isOpen={showWholeTorahModal}
+        currentParsha={currentParsha}
+        favorites={favorites}
+        onSelectReading={onOpenBuiltInTorah}
+        onOpenFavorite={onOpenFavorite}
+        onToggleFavorite={onToggleFavorite}
+        onJumpToCurrentParsha={onJumpToCurrentParsha}
+        onClose={() => setShowWholeTorahModal(false)}
+      />
+      <PinnedVersesDrawer
+        isOpen={showPinnedDrawer}
+        pinnedVerses={pinnedVerses}
+        activeReadingId={activeReading.id}
+        activeReadingTitle={activeReading.title}
+        currentVerseRefLabel={`${currentVerse.book} ${currentVerse.chapter}:${currentVerse.verse}`}
+        isCurrentVersePinned={isCurrentVersePinned}
+        onPinCurrentVerse={() => onTogglePinVerse(buildPinDraftForVerse(currentVerse))}
+        onJumpToPin={onJumpToPinnedVerse}
+        onUpdatePinNote={onUpdatePinNote}
+        onRemovePin={onRemovePinVerse}
+        onClose={() => setShowPinnedDrawer(false)}
+      />
+    </div>
+  );
+};
