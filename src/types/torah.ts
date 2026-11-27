@@ -144,7 +144,16 @@ export interface AutosaveState {
   savedAt: string;
 }
 
-export type ScrollFont = 'stam' | 'arizal' | 'sepharadi' | 'classic';
+export type ScrollFont =
+  | 'stam'
+  | 'arizal'
+  | 'sepharadi'
+  | 'yemenite'
+  | 'taamey-ashkenaz'
+  | 'vilna'
+  | 'shofar'
+  | 'rashi'
+  | 'classic';
 
 export interface AppSettings {
   theme: 'light' | 'dark';

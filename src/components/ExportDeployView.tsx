@@ -12,6 +12,7 @@ import {
   Rocket,
 } from 'lucide-react';
 import { AppSettings, ScrollFont, TorahReading } from '../types/torah';
+import { SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import {
   exportDeployableSiteZip,
   exportOfflineSingleHtml,
@@ -218,32 +219,24 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
 
           {/* Script Font */}
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
-              Embedded Hebrew Font
-            </span>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-4 dark:bg-[#141311]">
-              {(
-                [
-                  { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
-                  { id: 'arizal' as ScrollFont, label: 'Arizal' },
-                  { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
-                  { id: 'classic' as ScrollFont, label: 'Clear' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setScrollFont(f.id)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
-                    scrollFont === f.id
-                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
-                  }`}
-                >
-                  {f.label}
-                </button>
+            <label
+              htmlFor="export-script-font"
+              className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+            >
+              Embedded Hebrew Font (9 Scripts)
+            </label>
+            <select
+              id="export-script-font"
+              value={scrollFont}
+              onChange={(e) => setScrollFont(e.target.value as ScrollFont)}
+              className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+            >
+              {SCROLL_FONT_OPTIONS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label} — {f.description}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
           {/* Layout */}
@@ -420,7 +413,7 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
                 </div>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                Includes <code>index.html</code>, all 5 Torah JSON books, all 3 Hebrew fonts (Ashkenaz Stam, Sepharadi, Clear Nikud), <code>vercel.json</code>, <code>netlify.toml</code>, <code>_headers</code>, and a 1-minute deploy README.
+                Includes <code>index.html</code>, all 5 Torah JSON books, all 9 Hebrew script fonts (Ashkenaz, Arizal, Sepharadi, Yemenite/Taj, Taamey Ashkenaz, Vilna, Shofar, Rashi &amp; Clear Nikud), <code>vercel.json</code>, <code>netlify.toml</code>, <code>_headers</code>, and a 1-minute deploy README.
               </p>
             </div>
             <button

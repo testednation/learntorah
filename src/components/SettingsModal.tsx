@@ -1,7 +1,7 @@
 import React from 'react';
 import { Moon, RotateCcw, Sun, WifiOff, X } from 'lucide-react';
-import { AppSettings, ScrollFont, VocalRegister } from '../types/torah';
-import { getHebrewFontClass } from '../utils/hebrewParser';
+import { AppSettings, VocalRegister } from '../types/torah';
+import { getHebrewFontClass, SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import { DEFAULT_SETTINGS } from '../utils/storage';
 import { HebrewRichWord } from './HebrewRichWord';
 
@@ -100,7 +100,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     Stam
                   </label>
                   <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
-                    Clear collision-free Ashkenaz (SoferStam), Arizal, or Sepharadi Torah script
+                    Choose from 9 collision-free Hebrew scripts: Ashkenaz, Arizal, Sepharadi, Yemenite (Taj), Vilna, Rashi &amp; more
                   </p>
                 </div>
 
@@ -126,32 +126,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
-              {/* 4-Way Script Style Selector */}
-              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-4 dark:bg-[#1E1C19]">
-                {(
-                  [
-                    { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
-                    { id: 'arizal' as ScrollFont, label: 'Arizal' },
-                    { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
-                    { id: 'classic' as ScrollFont, label: 'Clear Nikud' },
-                  ] as const
-                ).map((opt) => (
+              {/* 9-Script Selector Grid */}
+              <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-lg bg-[#F3EDE1] p-1.5 dark:bg-[#1E1C19]">
+                {SCROLL_FONT_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
+                    title={opt.description}
                     onClick={() =>
                       onUpdateSettings({
                         scrollFont: opt.id,
                         useStamFont: opt.id !== 'classic',
                       })
                     }
-                    className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+                    className={`flex flex-col items-center rounded-md px-2 py-1.5 text-center transition-colors ${
                       settings.scrollFont === opt.id
                         ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
                         : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                     }`}
                   >
-                    {opt.label}
+                    <span
+                      dir="rtl"
+                      className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
+                    >
+                      {opt.hebrewSample}
+                    </span>
+                    <span className="mt-0.5 text-[11px] font-medium leading-tight">
+                      {opt.shortLabel}
+                    </span>
                   </button>
                 ))}
               </div>

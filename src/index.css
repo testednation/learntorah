@@ -118,6 +118,42 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'KeterAramTsova';
+  src: url('/fonts/KeterAramTsova.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 106%;
+}
+
+@font-face {
+  font-family: 'VilnaSofer';
+  src: url('/fonts/VilnaSofer.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 105%;
+}
+
+@font-face {
+  font-family: 'ShofarRegular';
+  src: url('/fonts/ShofarRegular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 104%;
+}
+
+@font-face {
+  font-family: 'MekorotRashi';
+  src: url('/fonts/MekorotRashi.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 104%;
+}
+
 /* Ashkenaz Stam (Beis Yosef) — SoferStamAshkenaz with collision-free nikud, dagesh & ta'amim */
 .font-hebrew-stam {
   font-family: 'SoferStamAshkenaz', 'TaameyAshkenaz', 'ShlomoSemiStam', 'TaameyFrankCLM', serif;
@@ -141,6 +177,56 @@
 /* Sepharadi Stam (Vellish) — SoferStamSefarad with collision-free nikud & ta'amim */
 .font-hebrew-sepharadi {
   font-family: 'SoferStamSefarad', 'StamSefaradCLM', 'KeterYG', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.03em;
+  line-height: 2.25;
+}
+
+/* Yemenite / Taj (Keter Aram Tsova / Aleppo Codex tradition) */
+.font-hebrew-yemenite {
+  font-family: 'KeterAramTsova', 'KeterYG', 'SoferStamSefarad', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.03em;
+  line-height: 2.25;
+}
+
+/* Taamey Ashkenaz — Classical Ashkenazic Machzor & Chumash Calligraphy */
+.font-hebrew-taamey-ashkenaz {
+  font-family: 'TaameyAshkenaz', 'SoferStamAshkenaz', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.035em;
+  line-height: 2.25;
+}
+
+/* Vilna Sofer — Iconic Romm Vilna Chumash & Talmud Print */
+.font-hebrew-vilna {
+  font-family: 'VilnaSofer', 'TaameyFrankCLM', 'KeterYG', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.025em;
+  line-height: 2.2;
+}
+
+/* Shofar — Bold Jerusalem / Mizrahi Calligraphic Square Script */
+.font-hebrew-shofar {
+  font-family: 'ShofarRegular', 'SoferStamSefarad', 'TaameyFrankCLM', serif;
+  font-weight: 400;
+  font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.03em;
+  line-height: 2.25;
+}
+
+/* Rashi — Classical Semi-Cursive Rashi Script with Full Nikud & Ta'amim */
+.font-hebrew-rashi {
+  font-family: 'MekorotRashi', 'TaameyFrankCLM', serif;
   font-weight: 400;
   font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
   text-rendering: optimizeLegibility;

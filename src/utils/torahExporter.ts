@@ -48,26 +48,63 @@ export interface LoadedTorahExportBundle {
   sections: ExportParshaSection[];
 }
 
-const FONT_FILE_MAP: Record<ScrollFont, { path: string; fileName: string; family: string }> = {
+const FONT_FILE_MAP: Record<
+  ScrollFont,
+  { path: string; fileName: string; family: string; sizeAdjust: string }
+> = {
   stam: {
     path: '/fonts/SoferStamAshkenaz.ttf',
     fileName: 'SoferStamAshkenaz.ttf',
     family: 'SoferStamAshkenaz',
+    sizeAdjust: '108%',
   },
   arizal: {
     path: '/fonts/ShlomoSemiStam.ttf',
     fileName: 'ShlomoSemiStam.ttf',
     family: 'ShlomoSemiStam',
+    sizeAdjust: '118%',
   },
   sepharadi: {
     path: '/fonts/SoferStamSefarad.ttf',
     fileName: 'SoferStamSefarad.ttf',
     family: 'SoferStamSefarad',
+    sizeAdjust: '106%',
+  },
+  yemenite: {
+    path: '/fonts/KeterAramTsova.ttf',
+    fileName: 'KeterAramTsova.ttf',
+    family: 'KeterAramTsova',
+    sizeAdjust: '106%',
+  },
+  'taamey-ashkenaz': {
+    path: '/fonts/TaameyAshkenaz-Medium.ttf',
+    fileName: 'TaameyAshkenaz-Medium.ttf',
+    family: 'TaameyAshkenaz',
+    sizeAdjust: '104%',
+  },
+  vilna: {
+    path: '/fonts/VilnaSofer.ttf',
+    fileName: 'VilnaSofer.ttf',
+    family: 'VilnaSofer',
+    sizeAdjust: '105%',
+  },
+  shofar: {
+    path: '/fonts/ShofarRegular.ttf',
+    fileName: 'ShofarRegular.ttf',
+    family: 'ShofarRegular',
+    sizeAdjust: '104%',
+  },
+  rashi: {
+    path: '/fonts/MekorotRashi.ttf',
+    fileName: 'MekorotRashi.ttf',
+    family: 'MekorotRashi',
+    sizeAdjust: '104%',
   },
   classic: {
     path: '/fonts/TaameyFrankCLM-Medium.ttf',
     fileName: 'TaameyFrankCLM-Medium.ttf',
     family: 'TaameyFrankCLM',
+    sizeAdjust: '102%',
   },
 };
 
@@ -653,19 +690,32 @@ function buildStandaloneReaderHtml(params: {
   const { mode, embeddedDataJson, embeddedFontBase64, defaultFont, defaultOptions } = params;
   const fontInfo = FONT_FILE_MAP[defaultFont];
 
+  const allFontClasses =
+    '.font-stam, .font-arizal, .font-sepharadi, .font-yemenite, .font-taamey-ashkenaz, .font-vilna, .font-shofar, .font-rashi, .font-classic';
+
   const fontCss =
     mode === 'single-file'
       ? embeddedFontBase64
-        ? `@font-face { font-family: 'EmbeddedTorahFont'; src: url('data:font/ttf;base64,${embeddedFontBase64}') format('truetype'); font-display: swap; size-adjust: ${defaultFont === 'arizal' ? '118%' : defaultFont === 'stam' ? '108%' : '106%'}; }
-.font-stam, .font-arizal, .font-sepharadi, .font-classic { font-family: 'EmbeddedTorahFont', 'SBL Hebrew', 'Frank Ruhl Libre', serif; letter-spacing: 0.035em; }`
-        : `.font-stam, .font-arizal, .font-sepharadi, .font-classic { font-family: 'SBL Hebrew', 'Frank Ruhl Libre', serif; }`
+        ? `@font-face { font-family: 'EmbeddedTorahFont'; src: url('data:font/ttf;base64,${embeddedFontBase64}') format('truetype'); font-display: swap; size-adjust: ${fontInfo.sizeAdjust}; }
+${allFontClasses} { font-family: 'EmbeddedTorahFont', 'SBL Hebrew', 'Frank Ruhl Libre', serif; letter-spacing: 0.035em; }`
+        : `${allFontClasses} { font-family: 'SBL Hebrew', 'Frank Ruhl Libre', serif; }`
       : `@font-face { font-family: 'SoferStamAshkenaz'; src: url('./fonts/SoferStamAshkenaz.ttf') format('truetype'); font-display: swap; size-adjust: 108%; }
 @font-face { font-family: 'ShlomoSemiStam'; src: url('./fonts/ShlomoSemiStam.ttf') format('truetype'); font-display: swap; size-adjust: 118%; }
 @font-face { font-family: 'SoferStamSefarad'; src: url('./fonts/SoferStamSefarad.ttf') format('truetype'); font-display: swap; size-adjust: 106%; }
+@font-face { font-family: 'KeterAramTsova'; src: url('./fonts/KeterAramTsova.ttf') format('truetype'); font-display: swap; size-adjust: 106%; }
+@font-face { font-family: 'TaameyAshkenaz'; src: url('./fonts/TaameyAshkenaz-Medium.ttf') format('truetype'); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: 'VilnaSofer'; src: url('./fonts/VilnaSofer.ttf') format('truetype'); font-display: swap; size-adjust: 105%; }
+@font-face { font-family: 'ShofarRegular'; src: url('./fonts/ShofarRegular.ttf') format('truetype'); font-display: swap; size-adjust: 104%; }
+@font-face { font-family: 'MekorotRashi'; src: url('./fonts/MekorotRashi.ttf') format('truetype'); font-display: swap; size-adjust: 104%; }
 @font-face { font-family: 'TaameyFrankCLM'; src: url('./fonts/TaameyFrankCLM-Medium.ttf') format('truetype'); font-display: swap; size-adjust: 102%; }
 .font-stam { font-family: 'SoferStamAshkenaz', 'TaameyFrankCLM', serif; letter-spacing: 0.04em; }
 .font-arizal { font-family: 'ShlomoSemiStam', 'SoferStamAshkenaz', serif; letter-spacing: 0.045em; }
 .font-sepharadi { font-family: 'SoferStamSefarad', 'TaameyFrankCLM', serif; letter-spacing: 0.03em; }
+.font-yemenite { font-family: 'KeterAramTsova', 'TaameyFrankCLM', serif; letter-spacing: 0.03em; }
+.font-taamey-ashkenaz { font-family: 'TaameyAshkenaz', 'SoferStamAshkenaz', serif; letter-spacing: 0.035em; }
+.font-vilna { font-family: 'VilnaSofer', 'TaameyFrankCLM', serif; letter-spacing: 0.025em; }
+.font-shofar { font-family: 'ShofarRegular', 'TaameyFrankCLM', serif; letter-spacing: 0.03em; }
+.font-rashi { font-family: 'MekorotRashi', 'TaameyFrankCLM', serif; letter-spacing: 0.03em; }
 .font-classic { font-family: 'TaameyFrankCLM', 'Frank Ruhl Libre', serif; }`;
 
   const parshaCatalogJson = safeJsonForScriptTag(PARSHA_CATALOG);
@@ -780,8 +830,13 @@ body.dark .bg-hard { background: rgba(226, 179, 101, 0.24); }
       mode === 'site-bundle'
         ? `<select id="fontSelect" aria-label="Hebrew Script">
       <option value="stam">Ashkenaz Stam</option>
-      <option value="arizal">Arizal Stam</option>
+      <option value="arizal">Arizal (Chabad)</option>
       <option value="sepharadi">Sepharadi Stam</option>
+      <option value="yemenite">Yemenite (Taj)</option>
+      <option value="taamey-ashkenaz">Taamey Ashkenaz</option>
+      <option value="vilna">Vilna Sofer</option>
+      <option value="shofar">Shofar (Mizrahi)</option>
+      <option value="rashi">Rashi Script</option>
       <option value="classic">Clear Nikud (Taamey Frank)</option>
     </select>`
         : `<span style="font-size:12px;color:var(--muted);">Font: ${escapeXml(fontInfo.family)}</span>`
@@ -1021,19 +1076,14 @@ export async function exportDeployableSiteZip(
     zip.file(`torah/${b.key}.json`, JSON.stringify(data));
   }
 
-  // 2. Add all 4 Hebrew TTF fonts (Ashkenaz SoferStam, Arizal SemiStam, Sepharadi SoferStam, Taamey Frank CLM)
-  const fontsToBundle: Array<{ path: string; name: string }> = [
-    { path: '/fonts/SoferStamAshkenaz.ttf', name: 'SoferStamAshkenaz.ttf' },
-    { path: '/fonts/ShlomoSemiStam.ttf', name: 'ShlomoSemiStam.ttf' },
-    { path: '/fonts/SoferStamSefarad.ttf', name: 'SoferStamSefarad.ttf' },
-    { path: '/fonts/TaameyFrankCLM-Medium.ttf', name: 'TaameyFrankCLM-Medium.ttf' },
-  ];
+  // 2. Add all 9 Hebrew TTF fonts
+  const fontsToBundle = Object.values(FONT_FILE_MAP);
   for (let i = 0; i < fontsToBundle.length; i++) {
     const f = fontsToBundle[i];
-    onProgress?.(45 + i * 9, `Adding fonts/${f.name}...`);
+    onProgress?.(42 + Math.round(((i + 1) / fontsToBundle.length) * 38), `Adding fonts/${f.fileName}...`);
     const buf = await fetchFontBuffer(f.path);
     if (buf) {
-      zip.file(`fonts/${f.name}`, buf);
+      zip.file(`fonts/${f.fileName}`, buf);
     }
   }
 

@@ -10,10 +10,11 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PARSHA_CATALOG } from '../data/parshaCatalog';
-import { AppSettings, ScrollFont, TorahReading } from '../types/torah';
+import { AppSettings, TorahReading } from '../types/torah';
 import { getCurrentWeeklyParshaInfo } from '../utils/currentParsha';
 import {
   getHebrewFontClass,
+  SCROLL_FONT_OPTIONS,
   stripToScroll,
   stripToTropeOnly,
   stripToVowelsOnly,
@@ -868,36 +869,30 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
               3. Ish Matzliach &amp; Column Options
             </h2>
 
-            {/* 4-Way Script Font Selector */}
+            {/* 9-Script Font Selector */}
             <div className="mb-3.5">
               <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
-                Hebrew Script Font
+                Hebrew Script Font (9 Scripts)
               </span>
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-4 dark:bg-[#141311]">
-                {(
-                  [
-                    { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
-                    { id: 'arizal' as ScrollFont, label: 'Arizal' },
-                    { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
-                    { id: 'classic' as ScrollFont, label: 'Clear Nikud' },
-                  ] as const
-                ).map((opt) => (
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
+                {SCROLL_FONT_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
+                    title={opt.description}
                     onClick={() =>
                       onUpdateSettings({
                         scrollFont: opt.id,
                         useStamFont: opt.id !== 'classic',
                       })
                     }
-                    className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`rounded-md px-1.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                       settings.scrollFont === opt.id
                         ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
                         : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                     }`}
                   >
-                    {opt.label}
+                    {opt.shortLabel}
                   </button>
                 ))}
               </div>

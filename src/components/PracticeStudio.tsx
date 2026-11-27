@@ -55,6 +55,7 @@ import {
   getHebrewFontClass,
   getScrollFontLabel,
   parseHebrewVerse,
+  SCROLL_FONT_OPTIONS,
   segmentIntoClauses,
   stripToScroll,
   toHebrewNumeral,
@@ -412,34 +413,72 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     }
   }, [canInfiniteExtend, reachedEndOfTorah, streamItems]);
 
-  // IntersectionObserver for smooth automatic infinite scroll in Two-Column Tikkun view
-  useEffect(() => {
-    if (settings.layoutMode !== 'tikkun' || !settings.infiniteScroll) return;
-    const sentinel = loadMoreSentinelRef.current;
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        if (effectiveRenderedCount < streamItems.length) {
-          setRenderedCount((prev) => Math.min(streamItems.length, prev + 36));
-        } else if (canInfiniteExtend && !reachedEndOfTorah) {
-          void loadNextChunk();
-        }
-      },
-      { rootMargin: '420px 0px' }
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
+  const maybeExtendInfiniteStream = useCallback(() => {
+    if (!settings.infiniteScroll) return;
+    if (effectiveRenderedCount < streamItems.length) {
+      setRenderedCount((prev) => Math.min(streamItems.length, prev + 36));
+    } else if (canInfiniteExtend && !reachedEndOfTorah) {
+      void loadNextChunk();
+    }
   }, [
-    settings.layoutMode,
     settings.infiniteScroll,
     effectiveRenderedCount,
     streamItems.length,
     canInfiniteExtend,
     reachedEndOfTorah,
     loadNextChunk,
+  ]);
+
+  // IntersectionObserver + scroll fallback for rock-solid automatic infinite scroll in Two-Column Tikkun view
+  useEffect(() => {
+    if (settings.layoutMode !== 'tikkun' || !settings.infiniteScroll) return;
+    const sentinel = loadMoreSentinelRef.current;
+
+    let observer: IntersectionObserver | null = null;
+    if (sentinel && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            maybeExtendInfiniteStream();
+          }
+        },
+        { rootMargin: '650px 0px' }
+      );
+      observer.observe(sentinel);
+    }
+
+    let rafId: number | null = null;
+    const checkNearBottom = () => {
+      rafId = null;
+      const docHeight = document.documentElement.scrollHeight;
+      const scrollBottom = window.innerHeight + window.scrollY;
+      if (scrollBottom >= docHeight - 800) {
+        maybeExtendInfiniteStream();
+      }
+    };
+
+    const handleScrollOrResize = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(checkNearBottom);
+    };
+
+    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
+    window.addEventListener('resize', handleScrollOrResize, { passive: true });
+
+    // If current reading is short enough that the bottom is already near viewport, auto-fill smoothly
+    const initialCheckTimer = window.setTimeout(checkNearBottom, 180);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', handleScrollOrResize);
+      window.removeEventListener('resize', handleScrollOrResize);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(initialCheckTimer);
+    };
+  }, [
+    settings.layoutMode,
+    settings.infiniteScroll,
+    maybeExtendInfiniteStream,
   ]);
 
   const parsedCurrentWords = useMemo(() => {
@@ -575,6 +614,221 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       }
     }
   };
+
+  const scrollStreamVerseIntoView = useCallback((idx: number) => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`verse-row-${idx}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }, []);
+
+  const stepVerseByKeyboard = useCallback(
+    async (delta: 1 | -1) => {
+      if (delta === -1) {
+        if (activeStreamIdx > 0) {
+          const prevIdx = activeStreamIdx - 1;
+          selectStreamItem(streamItems[prevIdx]);
+          if (settings.layoutMode === 'tikkun') {
+            scrollStreamVerseIntoView(prevIdx);
+          }
+        }
+        return;
+      }
+
+      // Stepping forward (+1)
+      const nextIdx = activeStreamIdx + 1;
+      if (nextIdx < streamItems.length) {
+        if (settings.infiniteScroll && nextIdx >= effectiveRenderedCount - 6) {
+          setRenderedCount((prev) => Math.min(streamItems.length, Math.max(prev + 36, nextIdx + 16)));
+        }
+        selectStreamItem(streamItems[nextIdx]);
+        if (settings.layoutMode === 'tikkun') {
+          scrollStreamVerseIntoView(nextIdx);
+        }
+        // Pre-fetch next Torah chapter when within 6 verses of the end
+        if (nextIdx >= streamItems.length - 6 && canInfiniteExtend && !reachedEndOfTorah) {
+          void loadNextChunk();
+        }
+        return;
+      }
+
+      if (canInfiniteExtend && !reachedEndOfTorah) {
+        const appendedStartIdx = streamItems.length;
+        const added = await loadNextChunk();
+        if (added > 0) {
+          setSelectedAppendedIndex(appendedStartIdx);
+          if (settings.layoutMode === 'tikkun') {
+            window.setTimeout(() => scrollStreamVerseIntoView(appendedStartIdx), 80);
+          }
+        }
+      }
+    },
+    [
+      activeStreamIdx,
+      streamItems,
+      settings.layoutMode,
+      settings.infiniteScroll,
+      effectiveRenderedCount,
+      canInfiniteExtend,
+      reachedEndOfTorah,
+      loadNextChunk,
+      scrollStreamVerseIntoView,
+    ]
+  );
+
+  // Global keyboard scrolling & verse navigation (ArrowUp/Down, J/K, PageUp/PageDown, Space, Home/End, P pin, V veil)
+  const keyboardStateRef = useRef({
+    modalsOpen: false,
+    layoutMode: settings.layoutMode,
+    infiniteScroll: settings.infiniteScroll,
+    canInfiniteExtend,
+    reachedEndOfTorah,
+    effectiveRenderedCount,
+    streamItems,
+    currentVerse,
+    veilStudyColumn: settings.veilStudyColumn,
+    stepVerseByKeyboard,
+    maybeExtendInfiniteStream,
+    selectStreamItem,
+    scrollStreamVerseIntoView,
+    onTogglePinVerse,
+    buildPinDraftForVerse,
+    onUpdateSettings,
+  });
+
+  keyboardStateRef.current = {
+    modalsOpen:
+      showSettingsModal || showSaveSessionModal || showWholeTorahModal || showPinnedDrawer,
+    layoutMode: settings.layoutMode,
+    infiniteScroll: settings.infiniteScroll,
+    canInfiniteExtend,
+    reachedEndOfTorah,
+    effectiveRenderedCount,
+    streamItems,
+    currentVerse,
+    veilStudyColumn: settings.veilStudyColumn,
+    stepVerseByKeyboard,
+    maybeExtendInfiniteStream,
+    selectStreamItem,
+    scrollStreamVerseIntoView,
+    onTogglePinVerse,
+    buildPinDraftForVerse,
+    onUpdateSettings,
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const ctx = keyboardStateRef.current;
+      if (ctx.modalsOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      const key = e.key;
+      const isInteractiveTarget =
+        target !== null &&
+        (target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.getAttribute('role') === 'button');
+
+      // ArrowDown / j -> next verse (auto-loads next Torah chapter with infinite scroll)
+      if (key === 'ArrowDown' || key === 'j' || key === 'J') {
+        e.preventDefault();
+        void ctx.stepVerseByKeyboard(1);
+        return;
+      }
+
+      // ArrowUp / k -> previous verse
+      if (key === 'ArrowUp' || key === 'k' || key === 'K') {
+        e.preventDefault();
+        void ctx.stepVerseByKeyboard(-1);
+        return;
+      }
+
+      // PageDown or Space (when not focused on a button/link) -> smooth scroll down + trigger infinite scroll
+      if (key === 'PageDown' || (key === ' ' && !e.shiftKey && !isInteractiveTarget)) {
+        e.preventDefault();
+        if (ctx.layoutMode === 'tikkun') {
+          const stepPx = Math.max(280, Math.round(window.innerHeight * 0.78));
+          window.scrollBy({ top: stepPx, behavior: 'smooth' });
+          const projectedBottom = window.innerHeight + window.scrollY + stepPx;
+          if (ctx.infiniteScroll && projectedBottom >= document.documentElement.scrollHeight - 1000) {
+            ctx.maybeExtendInfiniteStream();
+          }
+        } else {
+          void ctx.stepVerseByKeyboard(1);
+        }
+        return;
+      }
+
+      // PageUp or Shift+Space -> smooth scroll up
+      if (key === 'PageUp' || (key === ' ' && e.shiftKey && !isInteractiveTarget)) {
+        e.preventDefault();
+        if (ctx.layoutMode === 'tikkun') {
+          const stepPx = Math.max(280, Math.round(window.innerHeight * 0.78));
+          window.scrollBy({ top: -stepPx, behavior: 'smooth' });
+        } else {
+          void ctx.stepVerseByKeyboard(-1);
+        }
+        return;
+      }
+
+      // Home -> jump to first verse
+      if (key === 'Home') {
+        e.preventDefault();
+        if (ctx.streamItems.length > 0) {
+          ctx.selectStreamItem(ctx.streamItems[0]);
+          if (ctx.layoutMode === 'tikkun') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }
+        return;
+      }
+
+      // End -> jump to end of loaded stream and trigger infinite extension
+      if (key === 'End') {
+        e.preventDefault();
+        const lastIdx = Math.max(0, ctx.effectiveRenderedCount - 1);
+        if (ctx.streamItems[lastIdx]) {
+          ctx.selectStreamItem(ctx.streamItems[lastIdx]);
+          if (ctx.layoutMode === 'tikkun') {
+            ctx.scrollStreamVerseIntoView(lastIdx);
+          }
+        }
+        if (ctx.infiniteScroll) {
+          ctx.maybeExtendInfiniteStream();
+        }
+        return;
+      }
+
+      // P -> toggle pin on active verse
+      if ((key === 'p' || key === 'P') && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.onTogglePinVerse(ctx.buildPinDraftForVerse(ctx.currentVerse));
+        return;
+      }
+
+      // V -> toggle Veil Study Column in Tikkun mode
+      if ((key === 'v' || key === 'V') && ctx.layoutMode === 'tikkun' && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.onUpdateSettings({ veilStudyColumn: !ctx.veilStudyColumn });
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const handleRestartFromBereshit = async () => {
     try {
@@ -1078,26 +1332,28 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-4 dark:bg-[#141311]">
-              {(
-                [
-                  { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
-                  { id: 'arizal' as ScrollFont, label: 'Arizal' },
-                  { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
-                  { id: 'classic' as ScrollFont, label: 'Clear Nikud' },
-                ] as const
-              ).map((opt) => (
+            <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#F3EDE1] p-1.5 dark:bg-[#141311]">
+              {SCROLL_FONT_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
+                  title={opt.description}
                   onClick={() => handleSelectScriptFont(opt.id)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`flex flex-col items-center rounded-md px-1.5 py-1.5 text-center transition-colors ${
                     settings.scrollFont === opt.id
                       ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
                       : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                   }`}
                 >
-                  {opt.label}
+                  <span
+                    dir="rtl"
+                    className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
+                  >
+                    {opt.hebrewSample}
+                  </span>
+                  <span className="mt-0.5 text-[10px] font-medium leading-tight whitespace-nowrap">
+                    {opt.shortLabel}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1807,11 +2063,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               <span>Bet/Vet</span>
             </button>
 
-            {/* Script Font Switcher (Ashkenaz / Arizal / Sepharadi / Clear Nikud) */}
+            {/* Script Font Switcher (Quick 4 Traditions + All 9 Scripts Dropdown) */}
             <div
               role="group"
               aria-label="Hebrew script font"
-              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+              className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
             >
               {(
                 [
@@ -1831,9 +2087,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     title: 'Sepharadi Ktav Stam (SoferStamSefarad — collision-free nikud & ta\'amim)',
                   },
                   {
-                    id: 'classic' as ScrollFont,
-                    label: 'Clear Nikud',
-                    title: 'Clear Biblical print (Taamey Frank CLM) for easiest nikud & dagesh readability',
+                    id: 'yemenite' as ScrollFont,
+                    label: 'Yemenite',
+                    title: 'Yemenite / Taj (Keter Aram Tsova — Aleppo Codex tradition with full nikud & tropes)',
                   },
                 ] as const
               ).map((fontOpt) => (
@@ -1843,7 +2099,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   title={fontOpt.title}
                   aria-pressed={settings.scrollFont === fontOpt.id}
                   onClick={() => handleSelectScriptFont(fontOpt.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     settings.scrollFont === fontOpt.id
                       ? 'bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:bg-[#26231F] dark:text-[#FCD34D]'
                       : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
@@ -1852,6 +2108,26 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   {fontOpt.label}
                 </button>
               ))}
+              <select
+                aria-label="All 9 Hebrew script fonts"
+                value={settings.scrollFont}
+                onChange={(e) => handleSelectScriptFont(e.target.value as ScrollFont)}
+                title="Choose from all 9 Hebrew scripts (including Yemenite, Taamey Ashkenaz, Vilna, Shofar, Rashi & Clear Nikud)"
+                className={`ml-0.5 max-w-[120px] cursor-pointer rounded-md border px-1.5 py-1 text-xs font-medium transition-colors ${
+                  settings.scrollFont !== 'stam' &&
+                  settings.scrollFont !== 'arizal' &&
+                  settings.scrollFont !== 'sepharadi' &&
+                  settings.scrollFont !== 'yemenite'
+                    ? 'border-[#9A6B26]/40 bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:border-[#E2B365]/40 dark:bg-[#26231F] dark:text-[#FCD34D]'
+                    : 'border-transparent bg-transparent text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                {SCROLL_FONT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[#FFFFFF] text-[#1C1917] dark:bg-[#1E1C19] dark:text-[#F2ECE1]">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Settings Button */}
@@ -2222,6 +2498,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <span
+                    className="hidden items-center gap-1 text-[11px] text-[#696054] xl:inline-flex dark:text-[#A69C8E]"
+                    title="Keyboard shortcuts: Arrow Up/Down or J/K to move verse-by-verse, PageUp/PageDown or Space to scroll smoothly, Home/End to jump, P to pin active verse, V to veil study column"
+                  >
+                    <span>↑/↓ verse · PgDn/Space scroll · P pin</span>
+                  </span>
                   <button
                     type="button"
                     onClick={() => setSyncLeadingWithScale((prev) => !prev)}
@@ -2915,6 +3197,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     >
                       <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Continue to Next Torah Chapter</span>
+                    </button>
+                  ) : rangeLimit ? (
+                    <button
+                      type="button"
+                      onClick={onClearRangeLimit}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3.5 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#60A5FA]"
+                    >
+                      <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Clear Verse Range to Continue Infinite Torah Scroll</span>
                     </button>
                   ) : null}
                 </div>

@@ -1,8 +1,9 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
-import { PrintConfig, ScrollFont, TorahReading } from '../types/torah';
+import { PrintConfig, TorahReading } from '../types/torah';
 import {
   getHebrewFontClass,
+  SCROLL_FONT_OPTIONS,
   stripToScroll,
   stripToTropeOnly,
   stripToVowelsOnly,
@@ -113,28 +114,22 @@ export const PrintModal: React.FC<PrintModalProps> = ({
 
             <div>
               <label className="mb-2 block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                Hebrew Script Font
+                Hebrew Script Font (9 Scripts)
               </label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {(
-                  [
-                    { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
-                    { id: 'arizal' as ScrollFont, label: 'Arizal' },
-                    { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
-                    { id: 'classic' as ScrollFont, label: 'Clear' },
-                  ] as const
-                ).map((fontOpt) => (
+              <div className="grid grid-cols-3 gap-1.5">
+                {SCROLL_FONT_OPTIONS.map((fontOpt) => (
                   <button
                     key={fontOpt.id}
                     type="button"
+                    title={fontOpt.description}
                     onClick={() => onChangeConfig({ ...config, scrollFont: fontOpt.id })}
-                    className={`rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                    className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors ${
                       config.scrollFont === fontOpt.id
                         ? 'border-[#9A6B26] bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365] dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
                         : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
                     }`}
                   >
-                    {fontOpt.label}
+                    {fontOpt.shortLabel}
                   </button>
                 ))}
               </div>

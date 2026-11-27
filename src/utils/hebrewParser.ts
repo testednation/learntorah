@@ -8,21 +8,114 @@ import {
   TropeFamily,
 } from '../types/torah';
 
+export interface ScrollFontOption {
+  id: ScrollFont;
+  label: string;
+  shortLabel: string;
+  description: string;
+  hebrewSample: string;
+}
+
+export const SCROLL_FONT_OPTIONS: ScrollFontOption[] = [
+  {
+    id: 'stam',
+    label: 'Ashkenaz Stam',
+    shortLabel: 'Ashkenaz',
+    description: 'Beis Yosef Sofer STaM — crisp nikud & distinct Bet/Vet',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'arizal',
+    label: 'Arizal (Chabad)',
+    shortLabel: 'Arizal',
+    description: 'Ktav HaArizal / Chassidic STaM calligraphy',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'sepharadi',
+    label: 'Sepharadi Stam',
+    shortLabel: 'Sepharadi',
+    description: 'Vellish / Sepharadic Sefer Torah script',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'yemenite',
+    label: 'Yemenite (Taj)',
+    shortLabel: 'Yemenite',
+    description: 'Keter Aram Tsova — Aleppo Codex / Yemenite Taj tradition',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'taamey-ashkenaz',
+    label: 'Taamey Ashkenaz',
+    shortLabel: 'Taamey Ashk.',
+    description: 'Classical Ashkenazic Machzor & Chumash calligraphy',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'vilna',
+    label: 'Vilna Sofer',
+    shortLabel: 'Vilna',
+    description: 'Iconic Romm Vilna Chumash & Talmud print',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'shofar',
+    label: 'Shofar (Mizrahi)',
+    shortLabel: 'Shofar',
+    description: 'Bold Jerusalem / Oriental calligraphic square script',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'rashi',
+    label: 'Rashi Script',
+    shortLabel: 'Rashi',
+    description: 'Classical semi-cursive Rashi script with nikud & tropes',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+  {
+    id: 'classic',
+    label: 'Clear Nikud (Frank)',
+    shortLabel: 'Clear Nikud',
+    description: 'Taamey Frank — ultra-legible Chumash study typeface',
+    hebrewSample: 'בְּרֵאשִׁית',
+  },
+];
+
+export const VALID_SCROLL_FONTS: ReadonlySet<ScrollFont> = new Set(
+  SCROLL_FONT_OPTIONS.map((f) => f.id)
+);
+
 export function getHebrewFontClass(
   scrollFont: ScrollFont,
   variant: 'study' | 'scroll' = 'study'
 ): string {
-  if (scrollFont === 'arizal') return 'font-hebrew-arizal';
-  if (scrollFont === 'sepharadi') return 'font-hebrew-sepharadi';
-  if (scrollFont === 'stam') return 'font-hebrew-stam';
-  return variant === 'scroll' ? 'font-hebrew-scroll-classic' : 'font-hebrew-study-classic';
+  switch (scrollFont) {
+    case 'arizal':
+      return 'font-hebrew-arizal';
+    case 'sepharadi':
+      return 'font-hebrew-sepharadi';
+    case 'yemenite':
+      return 'font-hebrew-yemenite';
+    case 'taamey-ashkenaz':
+      return 'font-hebrew-taamey-ashkenaz';
+    case 'vilna':
+      return 'font-hebrew-vilna';
+    case 'shofar':
+      return 'font-hebrew-shofar';
+    case 'rashi':
+      return 'font-hebrew-rashi';
+    case 'stam':
+      return 'font-hebrew-stam';
+    case 'classic':
+    default:
+      return variant === 'scroll' ? 'font-hebrew-scroll-classic' : 'font-hebrew-study-classic';
+  }
 }
 
 export function getScrollFontLabel(scrollFont: ScrollFont): string {
-  if (scrollFont === 'arizal') return 'Arizal';
-  if (scrollFont === 'sepharadi') return 'Sepharadi';
-  if (scrollFont === 'stam') return 'Ashkenaz Stam';
-  return 'Clear Nikud';
+  const found = SCROLL_FONT_OPTIONS.find((f) => f.id === scrollFont);
+  return found ? found.label : 'Clear Nikud';
 }
 
 const CANTILLATION_REGEX = /[\u0591-\u05AF]/g;

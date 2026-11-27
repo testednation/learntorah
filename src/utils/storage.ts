@@ -7,6 +7,7 @@ import {
   TorahReading,
   VerseProgress,
 } from '../types/torah';
+import { VALID_SCROLL_FONTS } from './hebrewParser';
 
 const SETTINGS_KEY = 'tikun_korim_settings_v1';
 const PROGRESS_KEY = 'tikun_korim_progress_v1';
@@ -61,12 +62,7 @@ export function loadSettings(): AppSettings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-    if (
-      merged.scrollFont !== 'stam' &&
-      merged.scrollFont !== 'arizal' &&
-      merged.scrollFont !== 'sepharadi' &&
-      merged.scrollFont !== 'classic'
-    ) {
+    if (!VALID_SCROLL_FONTS.has(merged.scrollFont)) {
       merged.scrollFont = merged.useStamFont ? 'stam' : 'classic';
     }
     return merged;
