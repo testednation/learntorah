@@ -1,8 +1,10 @@
 import React from 'react';
-import { Moon, RotateCcw, Sun, WifiOff, X } from 'lucide-react';
+import { Moon, RotateCcw, Sparkles, Sun, WifiOff, X } from 'lucide-react';
 import { AppSettings, VocalRegister } from '../types/torah';
 import { getHebrewFontClass, SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import { DEFAULT_SETTINGS } from '../utils/storage';
+import { STUDY_PRESETS } from './BeginnerGuideBanner';
+import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord } from './HebrewRichWord';
 
 interface SettingsModalProps {
@@ -74,11 +76,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Body */}
         <div className="space-y-6 overflow-y-auto p-6">
-          {/* Font & Typography Section */}
+          {/* Quick Beginner Presets */}
+          <div className="rounded-xl border border-[#9A6B26]/30 bg-[#FFFFFF] p-4 dark:border-[#E2B365]/30 dark:bg-[#141311]">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              <Sparkles className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
+              <span>Quick Presets (Not sure what to pick?)</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+              Apply a balanced bundle of settings in one click, or customize each numbered group below.
+            </p>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {STUDY_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.tagline}
+                  onClick={() => onUpdateSettings(preset.settings)}
+                  className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-left transition-colors hover:border-[#1E3A8A]/50 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:border-[#60A5FA]/50"
+                >
+                  <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    {preset.label}
+                  </div>
+                  <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#696054] dark:text-[#A69C8E]">
+                    {preset.tagline}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 1. Script & Typography Section */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
-                Hebrew Font &amp; Typography
+              <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1C1917] dark:text-[#F2ECE1]">
+                <StepBadge step={1} active />
+                <span>Script &amp; Text Spacing</span>
+                <BeginnerTooltip
+                  title="Hebrew Script & Spacing"
+                  content="Pick the letter style that feels easiest to read. New learners often start with Clear Nikud (Frank), then switch to Ashkenaz, Arizal, Sepharadi, or Yemenite Stam."
+                  align="left"
+                />
               </h3>
               <button
                 type="button"
@@ -93,12 +130,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#141311]">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <label
-                    htmlFor="setting-stam-font"
-                    className="block text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
-                  >
-                    Stam
-                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor="setting-stam-font"
+                      className="block text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      Traditional Torah Script (Stam)
+                    </label>
+                    <BeginnerTooltip
+                      title="What is Stam?"
+                      content="Stam (סְתָ״ם) is the calligraphic lettering handwritten by a scribe in a Torah scroll. Toggle this off to use standard printed Chumash letters (Clear Nikud)."
+                      align="left"
+                    />
+                  </div>
                   <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
                     Choose from 9 collision-free Hebrew scripts: Ashkenaz, Arizal, Sepharadi, Yemenite (Taj), Vilna, Rashi &amp; more
                   </p>
@@ -320,10 +364,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Study Guidance Section */}
+          {/* 2. Beginner Reading Aids Section */}
           <section className="space-y-2.5">
-            <h3 className="text-xs font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
-              Ish Matzliach &amp; Practice Display
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1C1917] dark:text-[#F2ECE1]">
+              <StepBadge step={2} active />
+              <span>Beginner Reading Aids</span>
+              <BeginnerTooltip
+                title="Reading Aids"
+                content="Visual hints that make vowels, hard vs. soft letters, melody pauses, and Aliyah boundaries much easier to spot while learning."
+                align="left"
+              />
             </h3>
 
             <div className="divide-y divide-[#E4DCCB] rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#141311]">
@@ -332,6 +382,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   id: 'setting-begedkefet',
                   label: 'Bet / Vet & Dagesh Clarity (בּ vs ב)',
                   desc: 'Highlight hard dotted letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ) so they stand out clearly from soft Vet, Chaf, Fey, and Sav',
+                  tip: 'A center dot (Dagesh) turns Vet ("v") into Bet ("b") and Fey ("f") into Pey ("p").',
                   checked: settings.highlightBegedkefet,
                   onToggle: () =>
                     onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet }),
@@ -344,6 +395,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onToggle: () => onUpdateSettings({ clearNikud: !settings.clearNikud }),
                 },
                 {
+                  id: 'setting-ish-matzliach',
+                  label: 'Ish Matzliach Dikduk Marks',
+                  desc: 'Highlight Shva Na (overline), Kamatz Katan (dotted underline), and Dagesh Chazak inline',
+                  tip: 'Named after the famous Tikkun edition that marks vocal Shvas and short Kamatz vowels right inside the text.',
+                  checked: settings.ishMatzliachMarks,
+                  onToggle: () =>
+                    onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks }),
+                },
+                {
+                  id: 'setting-trope-colors',
+                  label: 'Color-Coded Trope Families',
+                  desc: 'Tint words by cantillation hierarchy (Major Stop, Mid-Verse, Sub-Clause, Connector)',
+                  tip: 'Colors show where to pause vs. keep flowing smoothly into the next word.',
+                  checked: settings.colorCodeTropes,
+                  onToggle: () =>
+                    onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes }),
+                },
+                {
                   id: 'setting-show-aliyot',
                   label: 'Show Aliyot Bar & Inline Markers',
                   desc: 'Display the 7-Aliyah quick-jump strip and inline Aliyah dividers (ראשון through שביעי) inside readings',
@@ -351,13 +420,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onToggle: () => onUpdateSettings({ showAliyot: !settings.showAliyot }),
                 },
                 {
-                  id: 'setting-ish-matzliach',
-                  label: 'Ish Matzliach Dikduk Marks',
-                  desc: 'Highlight Shva Na (overline), Kamatz Katan (dotted underline), and Dagesh Chazak inline',
-                  checked: settings.ishMatzliachMarks,
-                  onToggle: () =>
-                    onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks }),
+                  id: 'setting-show-english',
+                  label: 'Show English Translation',
+                  desc: 'Display concise English meaning beneath verses where available',
+                  checked: settings.showEnglish,
+                  onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
                 },
+              ].map((item) => (
+                <label
+                  key={item.id}
+                  htmlFor={item.id}
+                  className="flex cursor-pointer items-center justify-between gap-4 p-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]">
+                      <span>{item.label}</span>
+                      {item.tip && (
+                        <BeginnerTooltip
+                          title={item.label}
+                          content={item.tip}
+                          align="left"
+                        />
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+                      {item.desc}
+                    </div>
+                  </div>
+                  <input
+                    id={item.id}
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={item.onToggle}
+                    className="h-4 w-4 shrink-0 rounded border-[#E4DCCB] accent-[#1E3A8A]"
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+
+          {/* 3. Page Layout & Scrolling Section */}
+          <section className="space-y-2.5">
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1C1917] dark:text-[#F2ECE1]">
+              <StepBadge step={3} active />
+              <span>Page Layout &amp; Scrolling</span>
+              <BeginnerTooltip
+                title="Page Layout & Scrolling"
+                content="Control how the two columns are arranged, whether boxes/borders are shown, and whether scrolling automatically loads the next Torah chapter."
+                align="left"
+              />
+            </h3>
+
+            <div className="divide-y divide-[#E4DCCB] rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#141311]">
+              {[
                 {
                   id: 'setting-justify-tikkun',
                   label: 'Justify Two-Column Tikkun',
@@ -390,24 +505,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onUpdateSettings({ infiniteScroll: !settings.infiniteScroll }),
                 },
                 {
-                  id: 'setting-trope-colors',
-                  label: 'Color-Coded Trope Families',
-                  desc: 'Tint words by cantillation hierarchy (Major Stop, Mid-Verse, Sub-Clause, Connector)',
-                  checked: settings.colorCodeTropes,
-                  onToggle: () =>
-                    onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes }),
-                },
-                {
-                  id: 'setting-show-english',
-                  label: 'Show English Translation',
-                  desc: 'Display concise English meaning beneath verses where available',
-                  checked: settings.showEnglish,
-                  onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
-                },
-                {
                   id: 'setting-veil-study',
                   label: 'Veil Study Column by Default',
-                  desc: 'Softly obscure pointed Hebrew in Two-Column Tikkun until you peek',
+                  desc: 'Softly blur pointed Hebrew in Two-Column Tikkun so you can test yourself on the scroll side (click to peek)',
                   checked: settings.veilStudyColumn,
                   onToggle: () =>
                     onUpdateSettings({ veilStudyColumn: !settings.veilStudyColumn }),
@@ -438,10 +538,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Audio, Theme & Synagogue Offline Mode */}
+          {/* 4. Audio, Theme & Synagogue Offline Mode */}
           <section className="space-y-3">
-            <h3 className="text-xs font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
-              Audio &amp; Environment
+            <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#1C1917] dark:text-[#F2ECE1]">
+              <StepBadge step={4} active />
+              <span>Audio, Appearance &amp; Offline</span>
             </h3>
 
             <div className="space-y-4 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#141311]">

@@ -6,6 +6,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
@@ -13,6 +14,7 @@ import {
   Columns2,
   Eye,
   EyeOff,
+  GraduationCap,
   HelpCircle,
   Infinity as InfinityIcon,
   Link2,
@@ -24,6 +26,7 @@ import {
   Repeat,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
   Square,
   Star,
   Sun,
@@ -72,7 +75,10 @@ import {
   parseTorahRef,
   toSimpleHebrewChapter,
 } from '../utils/wholeTorah';
+import { BeginnerGuideBanner, STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
+import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord } from './HebrewRichWord';
+import { KeyboardShortcutsModal, KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
 import { SettingsModal } from './SettingsModal';
@@ -208,6 +214,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
 
   // Infinite scroll & progressive rendering state
   const [appendedItems, setAppendedItems] = useState<StreamVerseItem[]>([]);
@@ -227,6 +234,48 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   // Tikkun studio dynamic scale slider: optionally scales line height proportionally with font size
   const [syncLeadingWithScale, setSyncLeadingWithScale] = useState(true);
+
+  // Beginner onboarding guide, toolbar secondary options tray, and numbered sidebar setting groups
+  const [showBeginnerGuide, setShowBeginnerGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tikun_korim_guide_dismissed_v1') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [showMoreToolbarOptions, setShowMoreToolbarOptions] = useState(false);
+  const [openSettingsGroup, setOpenSettingsGroup] = useState<
+    'script' | 'aids' | 'layout' | 'spacing' | null
+  >('script');
+
+  const handleDismissGuide = () => {
+    setShowBeginnerGuide(false);
+    try {
+      localStorage.setItem('tikun_korim_guide_dismissed_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleGuide = () => {
+    setShowBeginnerGuide((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tikun_korim_guide_dismissed_v1', next ? '0' : '1');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleApplyStudyPreset = (presetId: StudyPresetId, partial: Partial<AppSettings>) => {
+    onUpdateSettings(partial);
+    const meta = STUDY_PRESETS.find((p) => p.id === presetId);
+    setPresetNotice(`Applied "${meta?.label ?? presetId}" preset.`);
+    window.setTimeout(() => setPresetNotice(null), 3500);
+  };
 
   const visibleStart = rangeLimit ? Math.max(0, rangeLimit.start) : 0;
   const visibleEnd = rangeLimit
@@ -676,9 +725,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     ]
   );
 
-  // Global keyboard scrolling & verse navigation (ArrowUp/Down, J/K, PageUp/PageDown, Space, Home/End, P pin, V veil)
+  // Global keyboard shortcuts: navigation, playback control, bookmarking, and studio view
   const keyboardStateRef = useRef({
-    modalsOpen: false,
+    otherModalsOpen: false,
+    showPinnedDrawer: false,
+    showShortcutsModal: false,
     layoutMode: settings.layoutMode,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
@@ -687,6 +738,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     streamItems,
     currentVerse,
     veilStudyColumn: settings.veilStudyColumn,
+    tempo: settings.tempo,
+    isPlayingVerse,
     stepVerseByKeyboard,
     maybeExtendInfiniteStream,
     selectStreamItem,
@@ -694,11 +747,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     onTogglePinVerse,
     buildPinDraftForVerse,
     onUpdateSettings,
+    handleTogglePlayVerse,
   });
 
   keyboardStateRef.current = {
-    modalsOpen:
-      showSettingsModal || showSaveSessionModal || showWholeTorahModal || showPinnedDrawer,
+    otherModalsOpen: showSettingsModal || showSaveSessionModal || showWholeTorahModal,
+    showPinnedDrawer,
+    showShortcutsModal,
     layoutMode: settings.layoutMode,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
@@ -707,6 +762,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     streamItems,
     currentVerse,
     veilStudyColumn: settings.veilStudyColumn,
+    tempo: settings.tempo,
+    isPlayingVerse,
     stepVerseByKeyboard,
     maybeExtendInfiniteStream,
     selectStreamItem,
@@ -714,12 +771,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     onTogglePinVerse,
     buildPinDraftForVerse,
     onUpdateSettings,
+    handleTogglePlayVerse,
   };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const ctx = keyboardStateRef.current;
-      if (ctx.modalsOpen) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const target = e.target as HTMLElement | null;
@@ -741,6 +798,55 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         (target.tagName === 'BUTTON' ||
           target.tagName === 'A' ||
           target.getAttribute('role') === 'button');
+
+      // ? -> toggle Keyboard Shortcuts modal (works even when the shortcuts modal is already open)
+      if (key === '?' && !ctx.otherModalsOpen && !ctx.showPinnedDrawer) {
+        e.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
+        return;
+      }
+
+      // B -> toggle Pinned Verses bookmark drawer
+      if (
+        (key === 'b' || key === 'B') &&
+        !isInteractiveTarget &&
+        !ctx.otherModalsOpen &&
+        !ctx.showShortcutsModal
+      ) {
+        e.preventDefault();
+        setShowPinnedDrawer((prev) => !prev);
+        return;
+      }
+
+      // Esc -> close any open studio modal/drawer, or stop active cantillation playback
+      if (key === 'Escape') {
+        if (ctx.showShortcutsModal) {
+          e.preventDefault();
+          setShowShortcutsModal(false);
+          return;
+        }
+        if (ctx.showPinnedDrawer) {
+          e.preventDefault();
+          setShowPinnedDrawer(false);
+          return;
+        }
+        if (ctx.otherModalsOpen) {
+          e.preventDefault();
+          setShowSettingsModal(false);
+          setShowSaveSessionModal(false);
+          setShowWholeTorahModal(false);
+          return;
+        }
+        if (ctx.isPlayingVerse) {
+          e.preventDefault();
+          tropeAudio.stop();
+          setIsPlayingVerse(false);
+          setPlayingWordIndex(null);
+          return;
+        }
+      }
+
+      if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.showShortcutsModal) return;
 
       // ArrowDown / j -> next verse (auto-loads next Torah chapter with infinite scroll)
       if (key === 'ArrowDown' || key === 'j' || key === 'J') {
@@ -809,6 +915,35 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         if (ctx.infiniteScroll) {
           ctx.maybeExtendInfiniteStream();
         }
+        return;
+      }
+
+      // A or Enter (when not on a button/link) -> Play / Stop active verse cantillation
+      if ((key === 'a' || key === 'A' || key === 'Enter') && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.handleTogglePlayVerse();
+        return;
+      }
+
+      // L -> Toggle verse audio loop
+      if ((key === 'l' || key === 'L') && !isInteractiveTarget) {
+        e.preventDefault();
+        setLoopVerse((prev) => !prev);
+        return;
+      }
+
+      // [ / ] -> Decrease / Increase cantillation tempo
+      if (key === '[' && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextTempo = Math.max(0.6, Number((ctx.tempo - 0.1).toFixed(1)));
+        ctx.onUpdateSettings({ tempo: nextTempo });
+        return;
+      }
+
+      if (key === ']' && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextTempo = Math.min(1.4, Number((ctx.tempo + 0.1).toFixed(1)));
+        ctx.onUpdateSettings({ tempo: nextTempo });
         return;
       }
 
@@ -1272,591 +1407,598 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         </div>
       </section>
 
-      {/* Inline Settings Section */}
+      {/* Inline Settings Section — Numbered Collapsible Groups for Calm Beginner Navigation */}
       <section
         aria-label="Settings"
         className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-            Settings
-          </h3>
+          <div>
+            <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              Customize Studio
+            </h3>
+            <p className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+              Grouped into 4 numbered sections — click any group to expand
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setShowSettingsModal(true)}
-            className="text-xs font-medium text-[#1E3A8A] hover:underline dark:text-[#60A5FA]"
+            className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
           >
             All Settings
           </button>
         </div>
 
-        <div className="divide-y divide-[#E4DCCB] dark:divide-[#332E27]">
-          {/* Script Font Selector (Ashkenaz Stam / Sepharadi / Clear Nikud) */}
-          <div className="space-y-2 py-2.5 first:pt-0">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <label
-                  htmlFor="practice-setting-stam"
-                  className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                >
-                  Stam &amp; Script Font
-                </label>
-                <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                  {getScrollFontLabel(settings.scrollFont)}
+        <div className="space-y-2">
+          {/* Group 1: Script & Letter Clarity */}
+          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <button
+              type="button"
+              aria-expanded={openSettingsGroup === 'script'}
+              onClick={() =>
+                setOpenSettingsGroup((prev) => (prev === 'script' ? null : 'script'))
+              }
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
+            >
+              <span className="flex items-center gap-2">
+                <StepBadge step={1} active={openSettingsGroup === 'script'} />
+                <span>
+                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    Script &amp; Letter Clarity
+                  </span>
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    {getScrollFontLabel(settings.scrollFont)} · Bet/Vet · Nikud
+                  </span>
                 </span>
-              </div>
-              <button
-                id="practice-setting-stam"
-                type="button"
-                role="switch"
-                aria-checked={settings.useStamFont}
-                onClick={() => {
-                  const next = !settings.useStamFont;
-                  onUpdateSettings({
-                    useStamFont: next,
-                    scrollFont: next ? 'stam' : 'classic',
-                  });
-                }}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                  settings.useStamFont
-                    ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                    : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
+                  openSettingsGroup === 'script' ? 'rotate-180' : ''
                 }`}
-              >
-                <span className="sr-only">Toggle Stam font</span>
-                <span
-                  aria-hidden="true"
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                    settings.useStamFont ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#F3EDE1] p-1.5 dark:bg-[#141311]">
-              {SCROLL_FONT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  title={opt.description}
-                  onClick={() => handleSelectScriptFont(opt.id)}
-                  className={`flex flex-col items-center rounded-md px-1.5 py-1.5 text-center transition-colors ${
-                    settings.scrollFont === opt.id
-                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                  }`}
-                >
-                  <span
-                    dir="rtl"
-                    className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {openSettingsGroup === 'script' && (
+              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
+                {/* Script Font Selector (9 Scripts) */}
+                <div className="space-y-2 py-2 first:pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        htmlFor="practice-setting-stam"
+                        className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
+                      >
+                        Hebrew Script Font
+                      </label>
+                      <BeginnerTooltip
+                        title="Hebrew Script Styles"
+                        content="Stam fonts look like a real handwritten Torah scroll. Choose Clear Nikud (Frank) if you are just learning to recognize letters and vowels."
+                        align="left"
+                      />
+                    </div>
+                    <button
+                      id="practice-setting-stam"
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.useStamFont}
+                      onClick={() => {
+                        const next = !settings.useStamFont;
+                        onUpdateSettings({
+                          useStamFont: next,
+                          scrollFont: next ? 'stam' : 'classic',
+                        });
+                      }}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                        settings.useStamFont
+                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                      }`}
+                    >
+                      <span className="sr-only">Toggle Stam font</span>
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                          settings.useStamFont ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
+                    {SCROLL_FONT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.description}
+                        onClick={() => handleSelectScriptFont(opt.id)}
+                        className={`flex flex-col items-center rounded-md px-1 py-1 text-center transition-colors ${
+                          settings.scrollFont === opt.id
+                            ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                            : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                        }`}
+                      >
+                        <span
+                          dir="rtl"
+                          className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
+                        >
+                          {opt.hebrewSample}
+                        </span>
+                        <span className="mt-0.5 text-[10px] font-medium leading-tight whitespace-nowrap">
+                          {opt.shortLabel}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bet / Vet & Dagesh Letter Clarity Toggle */}
+                <div className="flex items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <div className="flex items-center gap-1">
+                      <label
+                        htmlFor="practice-setting-begedkefet"
+                        className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                      >
+                        Bet / Vet &amp; Dagesh Clarity
+                      </label>
+                      <BeginnerTooltip
+                        title="Bet (בּ) vs. Vet (ב)"
+                        content="Softly highlights dotted letters (Bet, Kaf, Pey, Tav) so you can tell at a glance whether to pronounce 'b' vs 'v' or 'p' vs 'f'."
+                        align="left"
+                      />
+                    </div>
+                    <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      Highlight dotted בּ, כּ, פּ, תּ vs soft ב, כ, פ, ת
+                    </span>
+                  </div>
+                  <button
+                    id="practice-setting-begedkefet"
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.highlightBegedkefet}
+                    onClick={() =>
+                      onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
+                    }
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      settings.highlightBegedkefet
+                        ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                        : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                    }`}
                   >
-                    {opt.hebrewSample}
+                    <span className="sr-only">Toggle Bet / Vet clarity</span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                        settings.highlightBegedkefet ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Crisp Nikud Contrast Toggle */}
+                <div className="flex items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <label
+                      htmlFor="practice-setting-clear-nikud"
+                      className="block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      High-Contrast Nikud
+                    </label>
+                    <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      Crisper vowel dots &amp; sharper ink contrast
+                    </span>
+                  </div>
+                  <button
+                    id="practice-setting-clear-nikud"
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.clearNikud}
+                    onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      settings.clearNikud
+                        ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                        : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                    }`}
+                  >
+                    <span className="sr-only">Toggle High-Contrast Nikud</span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                        settings.clearNikud ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Group 2: Study Marks & Beginner Aids */}
+          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <button
+              type="button"
+              aria-expanded={openSettingsGroup === 'aids'}
+              onClick={() =>
+                setOpenSettingsGroup((prev) => (prev === 'aids' ? null : 'aids'))
+              }
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
+            >
+              <span className="flex items-center gap-2">
+                <StepBadge step={2} active={openSettingsGroup === 'aids'} />
+                <span>
+                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    Study Marks &amp; Guidance
                   </span>
-                  <span className="mt-0.5 text-[10px] font-medium leading-tight whitespace-nowrap">
-                    {opt.shortLabel}
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    Trope colors · Ish Matzliach · Aliyot · English
                   </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Bet / Vet & Dagesh Letter Clarity Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-begedkefet"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Bet / Vet &amp; Dagesh Clarity
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Highlight dotted בּ, כּ, פּ, תּ vs soft ב, כ, פ, ת
-              </span>
-            </div>
-            <button
-              id="practice-setting-begedkefet"
-              type="button"
-              role="switch"
-              aria-checked={settings.highlightBegedkefet}
-              onClick={() =>
-                onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.highlightBegedkefet
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Bet / Vet clarity</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.highlightBegedkefet ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Crisp Nikud Contrast Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-clear-nikud"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                High-Contrast Nikud
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Crisper vowel dots &amp; sharper ink contrast
-              </span>
-            </div>
-            <button
-              id="practice-setting-clear-nikud"
-              type="button"
-              role="switch"
-              aria-checked={settings.clearNikud}
-              onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.clearNikud
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle High-Contrast Nikud</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.clearNikud ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Show Aliyot Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-aliyot"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Show Aliyot
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                7-Aliyah quick-jump bar &amp; inline markers
-              </span>
-            </div>
-            <button
-              id="practice-setting-aliyot"
-              type="button"
-              role="switch"
-              aria-checked={settings.showAliyot}
-              onClick={() => onUpdateSettings({ showAliyot: !settings.showAliyot })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.showAliyot
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Aliyot Markers</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.showAliyot ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Ish Matzliach Marks Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-ish-matzliach"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Ish Matzliach Marks
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Shva Na, Kamatz Katan &amp; Dagesh cues
-              </span>
-            </div>
-            <button
-              id="practice-setting-ish-matzliach"
-              type="button"
-              role="switch"
-              aria-checked={settings.ishMatzliachMarks}
-              onClick={() =>
-                onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.ishMatzliachMarks
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Ish Matzliach Marks</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.ishMatzliachMarks ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Justify Columns Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-justify"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Justify Scroll Column
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Flush Sefer Torah column edges
-              </span>
-            </div>
-            <button
-              id="practice-setting-justify"
-              type="button"
-              role="switch"
-              aria-checked={settings.justifyTikkun}
-              onClick={() => onUpdateSettings({ justifyTikkun: !settings.justifyTikkun })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.justifyTikkun
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Justify Scroll Column</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.justifyTikkun ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Switch Columns Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-swap-columns"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Switch Columns
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                {settings.swapTikkunColumns
-                  ? 'Scroll Left · Study Right'
-                  : 'Study Left · Scroll Right'}
-              </span>
-            </div>
-            <button
-              id="practice-setting-swap-columns"
-              type="button"
-              role="switch"
-              aria-checked={settings.swapTikkunColumns}
-              onClick={() =>
-                onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.swapTikkunColumns
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Switch Tikkun Columns</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.swapTikkunColumns ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Remove Boxes Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-hide-boxes"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Remove Boxes
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Hide verse dividers, column lines &amp; clause boxes
-              </span>
-            </div>
-            <button
-              id="practice-setting-hide-boxes"
-              type="button"
-              role="switch"
-              aria-checked={settings.hideVerseBoxes}
-              onClick={() =>
-                onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.hideVerseBoxes
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Remove Boxes</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.hideVerseBoxes ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Infinite Scroll Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-infinite-scroll"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Infinite Scroll
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Continue seamlessly across Torah chapters
-              </span>
-            </div>
-            <button
-              id="practice-setting-infinite-scroll"
-              type="button"
-              role="switch"
-              aria-checked={settings.infiniteScroll}
-              onClick={() =>
-                onUpdateSettings({ infiniteScroll: !settings.infiniteScroll })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.infiniteScroll
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Infinite Scroll</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.infiniteScroll ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Trope Colors Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-colors"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                Trope Colors
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Highlight cantillation families
-              </span>
-            </div>
-            <button
-              id="practice-setting-colors"
-              type="button"
-              role="switch"
-              aria-checked={settings.colorCodeTropes}
-              onClick={() =>
-                onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.colorCodeTropes
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle Trope Colors</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.colorCodeTropes ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Show English Toggle */}
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <label
-                htmlFor="practice-setting-english"
-                className="block text-sm font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-              >
-                English Translation
-              </label>
-              <span className="text-xs text-[#696054] dark:text-[#A69C8E]">
-                Display meaning below verses
-              </span>
-            </div>
-            <button
-              id="practice-setting-english"
-              type="button"
-              role="switch"
-              aria-checked={settings.showEnglish}
-              onClick={() => onUpdateSettings({ showEnglish: !settings.showEnglish })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                settings.showEnglish
-                  ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                  : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-              }`}
-            >
-              <span className="sr-only">Toggle English Translation</span>
-              <span
-                aria-hidden="true"
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                  settings.showEnglish ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Inline Typography Sliders: Font Size, Tracking, Leading, Word Spacing */}
-          <div className="space-y-3 pt-3">
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="practice-setting-font-size"
-                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                >
-                  Hebrew Font Size
-                </label>
-                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                  {Math.round(settings.hebrewFontScale * 100)}% (
-                  {settings.layoutMode === 'tikkun' ? tikkunFontPx : hebrewFontPx}px)
                 </span>
-              </div>
-              <input
-                id="practice-setting-font-size"
-                type="range"
-                min="0.75"
-                max="1.6"
-                step="0.05"
-                value={settings.hebrewFontScale}
-                onChange={(e) => onUpdateSettings({ hebrewFontScale: Number(e.target.value) })}
-                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
+                  openSettingsGroup === 'aids' ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
               />
-              <div className="mt-0.5 flex justify-between font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                <span>75%</span>
-                <span>100%</span>
-                <span>160%</span>
-              </div>
-            </div>
+            </button>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="practice-setting-tracking"
-                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                >
-                  Tracking (Letter Spacing)
-                </label>
-                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                  {settings.hebrewTracking >= 0 ? '+' : ''}
-                  {settings.hebrewTracking.toFixed(2)}em
-                </span>
+            {openSettingsGroup === 'aids' && (
+              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
+                {[
+                  {
+                    id: 'practice-setting-colors',
+                    label: 'Trope Colors',
+                    sub: 'Tint words by melody pause strength',
+                    tip: 'Colors group cantillation marks into Major Stops, Mid-Verse Stops, Sub-Clauses, and Connectors so you know when to pause.',
+                    checked: settings.colorCodeTropes,
+                    onToggle: () =>
+                      onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes }),
+                  },
+                  {
+                    id: 'practice-setting-ish-matzliach',
+                    label: 'Ish Matzliach Marks',
+                    sub: 'Shva Na, Kamatz Katan & Dagesh cues',
+                    tip: 'Marks mobile Shva Na (pronounced "eh") with an overline and Kamatz Katan (short "o") with a dotted underline.',
+                    checked: settings.ishMatzliachMarks,
+                    onToggle: () =>
+                      onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks }),
+                  },
+                  {
+                    id: 'practice-setting-aliyot',
+                    label: 'Show Aliyot',
+                    sub: '7-Aliyah quick-jump bar & inline markers',
+                    tip: 'Each weekly Torah portion is split into 7 sections (Aliyot) so you can practice one section at a time.',
+                    checked: settings.showAliyot,
+                    onToggle: () => onUpdateSettings({ showAliyot: !settings.showAliyot }),
+                  },
+                  {
+                    id: 'practice-setting-english',
+                    label: 'English Translation',
+                    sub: 'Display meaning below verses when available',
+                    checked: settings.showEnglish,
+                    onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
+                  },
+                ].map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="flex items-center gap-1">
+                        <label
+                          htmlFor={item.id}
+                          className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                        >
+                          {item.label}
+                        </label>
+                        {item.tip && (
+                          <BeginnerTooltip title={item.label} content={item.tip} align="left" />
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                        {item.sub}
+                      </span>
+                    </div>
+                    <button
+                      id={item.id}
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={item.onToggle}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        item.checked
+                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                      }`}
+                    >
+                      <span className="sr-only">Toggle {item.label}</span>
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                          item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
               </div>
-              <input
-                id="practice-setting-tracking"
-                type="range"
-                min="-0.02"
-                max="0.16"
-                step="0.01"
-                value={settings.hebrewTracking}
-                onChange={(e) => onUpdateSettings({ hebrewTracking: Number(e.target.value) })}
-                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-              />
-            </div>
+            )}
+          </div>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="practice-setting-leading"
-                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                >
-                  Leading (Line Height)
-                </label>
-                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                  {settings.hebrewLeading.toFixed(2)}×
+          {/* Group 3: Page Layout & Scrolling */}
+          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <button
+              type="button"
+              aria-expanded={openSettingsGroup === 'layout'}
+              onClick={() =>
+                setOpenSettingsGroup((prev) => (prev === 'layout' ? null : 'layout'))
+              }
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
+            >
+              <span className="flex items-center gap-2">
+                <StepBadge step={3} active={openSettingsGroup === 'layout'} />
+                <span>
+                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    Page Layout &amp; Scrolling
+                  </span>
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    Columns · Boxes · Justify · Infinite Scroll
+                  </span>
                 </span>
-              </div>
-              <input
-                id="practice-setting-leading"
-                type="range"
-                min="1.5"
-                max="2.8"
-                step="0.05"
-                value={settings.hebrewLeading}
-                onChange={(e) => onUpdateSettings({ hebrewLeading: Number(e.target.value) })}
-                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
+                  openSettingsGroup === 'layout' ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
               />
-            </div>
+            </button>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="practice-setting-verse-spacing"
-                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                >
-                  Leading Between Verses
-                </label>
-                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                  {settings.verseSpacing}px
-                </span>
+            {openSettingsGroup === 'layout' && (
+              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
+                {[
+                  {
+                    id: 'practice-setting-swap-columns',
+                    label: 'Switch Columns',
+                    sub: settings.swapTikkunColumns
+                      ? 'Scroll Left · Study Right'
+                      : 'Study Left · Scroll Right',
+                    tip: 'Swap which side shows the vocalized Study text vs. the unpointed Sefer Torah scroll.',
+                    checked: settings.swapTikkunColumns,
+                    onToggle: () =>
+                      onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns }),
+                  },
+                  {
+                    id: 'practice-setting-justify',
+                    label: 'Justify Scroll Column',
+                    sub: 'Flush Sefer Torah column edges',
+                    checked: settings.justifyTikkun,
+                    onToggle: () => onUpdateSettings({ justifyTikkun: !settings.justifyTikkun }),
+                  },
+                  {
+                    id: 'practice-setting-hide-boxes',
+                    label: 'Remove Boxes',
+                    sub: 'Hide verse dividers & column borders',
+                    checked: settings.hideVerseBoxes,
+                    onToggle: () =>
+                      onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes }),
+                  },
+                  {
+                    id: 'practice-setting-infinite-scroll',
+                    label: 'Infinite Scroll',
+                    sub: 'Continue seamlessly across Torah chapters',
+                    tip: 'Automatically appends the next chapter offline as you scroll down by mouse or keyboard.',
+                    checked: settings.infiniteScroll,
+                    onToggle: () =>
+                      onUpdateSettings({ infiniteScroll: !settings.infiniteScroll }),
+                  },
+                ].map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <div className="flex items-center gap-1">
+                        <label
+                          htmlFor={item.id}
+                          className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                        >
+                          {item.label}
+                        </label>
+                        {item.tip && (
+                          <BeginnerTooltip title={item.label} content={item.tip} align="left" />
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                        {item.sub}
+                      </span>
+                    </div>
+                    <button
+                      id={item.id}
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={item.onToggle}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        item.checked
+                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                      }`}
+                    >
+                      <span className="sr-only">Toggle {item.label}</span>
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                          item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
               </div>
-              <input
-                id="practice-setting-verse-spacing"
-                type="range"
-                min="0"
-                max="56"
-                step="2"
-                value={settings.verseSpacing}
-                onChange={(e) => onUpdateSettings({ verseSpacing: Number(e.target.value) })}
-                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-              />
-              <div className="mt-0.5 flex justify-between font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                <span>0px</span>
-                <span>16px</span>
-                <span>56px</span>
-              </div>
-            </div>
+            )}
+          </div>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs">
-                <label
-                  htmlFor="practice-setting-word-spacing"
-                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                >
-                  Word Spacing
-                </label>
-                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                  {settings.hebrewWordSpacing >= 0 ? '+' : ''}
-                  {settings.hebrewWordSpacing.toFixed(2)}em
+          {/* Group 4: Text Size & Fine Spacing */}
+          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <button
+              type="button"
+              aria-expanded={openSettingsGroup === 'spacing'}
+              onClick={() =>
+                setOpenSettingsGroup((prev) => (prev === 'spacing' ? null : 'spacing'))
+              }
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
+            >
+              <span className="flex items-center gap-2">
+                <StepBadge step={4} active={openSettingsGroup === 'spacing'} />
+                <span>
+                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                    Text Size &amp; Fine Spacing
+                  </span>
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    {Math.round(settings.hebrewFontScale * 100)}% size · {settings.hebrewLeading.toFixed(1)}× lines
+                  </span>
                 </span>
-              </div>
-              <input
-                id="practice-setting-word-spacing"
-                type="range"
-                min="-0.05"
-                max="0.5"
-                step="0.05"
-                value={settings.hebrewWordSpacing}
-                onChange={(e) => onUpdateSettings({ hebrewWordSpacing: Number(e.target.value) })}
-                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
+                  openSettingsGroup === 'spacing' ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
               />
-            </div>
+            </button>
+
+            {openSettingsGroup === 'spacing' && (
+              <div className="space-y-3 border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-3 dark:border-[#332E27] dark:bg-[#1E1C19]">
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="practice-setting-font-size"
+                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                    >
+                      Hebrew Font Size
+                    </label>
+                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                      {Math.round(settings.hebrewFontScale * 100)}% (
+                      {settings.layoutMode === 'tikkun' ? tikkunFontPx : hebrewFontPx}px)
+                    </span>
+                  </div>
+                  <input
+                    id="practice-setting-font-size"
+                    type="range"
+                    min="0.75"
+                    max="1.6"
+                    step="0.05"
+                    value={settings.hebrewFontScale}
+                    onChange={(e) => onUpdateSettings({ hebrewFontScale: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="practice-setting-tracking"
+                      className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
+                    >
+                      <span>Tracking (Letters)</span>
+                      <BeginnerTooltip
+                        title="Tracking (Letter Spacing)"
+                        content="Adds extra breathing room between Hebrew letters so vowel dots never feel crowded."
+                        align="left"
+                      />
+                    </label>
+                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                      {settings.hebrewTracking >= 0 ? '+' : ''}
+                      {settings.hebrewTracking.toFixed(2)}em
+                    </span>
+                  </div>
+                  <input
+                    id="practice-setting-tracking"
+                    type="range"
+                    min="-0.02"
+                    max="0.16"
+                    step="0.01"
+                    value={settings.hebrewTracking}
+                    onChange={(e) => onUpdateSettings({ hebrewTracking: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="practice-setting-leading"
+                      className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
+                    >
+                      <span>Leading (Line Height)</span>
+                      <BeginnerTooltip
+                        title="Leading (Line Height)"
+                        content="Controls vertical space between lines so cantillation marks above and vowels below stay crisp."
+                        align="left"
+                      />
+                    </label>
+                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                      {settings.hebrewLeading.toFixed(2)}×
+                    </span>
+                  </div>
+                  <input
+                    id="practice-setting-leading"
+                    type="range"
+                    min="1.5"
+                    max="2.8"
+                    step="0.05"
+                    value={settings.hebrewLeading}
+                    onChange={(e) => onUpdateSettings({ hebrewLeading: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="practice-setting-verse-spacing"
+                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                    >
+                      Gap Between Verses
+                    </label>
+                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                      {settings.verseSpacing}px
+                    </span>
+                  </div>
+                  <input
+                    id="practice-setting-verse-spacing"
+                    type="range"
+                    min="0"
+                    max="56"
+                    step="2"
+                    value={settings.verseSpacing}
+                    onChange={(e) => onUpdateSettings({ verseSpacing: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="practice-setting-word-spacing"
+                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                    >
+                      Word Spacing
+                    </label>
+                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                      {settings.hebrewWordSpacing >= 0 ? '+' : ''}
+                      {settings.hebrewWordSpacing.toFixed(2)}em
+                    </span>
+                  </div>
+                  <input
+                    id="practice-setting-word-spacing"
+                    type="range"
+                    min="-0.05"
+                    max="0.5"
+                    step="0.05"
+                    value={settings.hebrewWordSpacing}
+                    onChange={(e) => onUpdateSettings({ hebrewWordSpacing: Number(e.target.value) })}
+                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -1865,378 +2007,455 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-8">
-      {/* Workspace Toolbar */}
+      {/* Beginner Quick-Start Guide & Glossary Banner */}
+      {showBeginnerGuide && (
+        <BeginnerGuideBanner
+          onApplyPreset={handleApplyStudyPreset}
+          onDismiss={handleDismissGuide}
+          activePresetNotice={presetNotice}
+        />
+      )}
+
+      {/* Workspace Toolbar — Organized into 4 Numbered Beginner-Friendly Step Groups */}
       <div className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          {/* Left: Reading Selector, Whole Torah Browser & Quiet Inline Progress Metadata */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="min-w-[220px] flex-1 sm:flex-none">
-              <label htmlFor="active-reading-select" className="sr-only">
-                Select Torah Reading
-              </label>
-              <select
-                id="active-reading-select"
-                value={activeReading.id}
-                onChange={(e) => onSelectReading(e.target.value)}
-                className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-sm font-semibold text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:focus:border-[#60A5FA]"
-              >
-                {readings.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </select>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
+          {/* Group 1: Passage */}
+          <div className="rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/55 p-2.5 xl:col-span-3 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
+                <StepBadge step={1} active />
+                <span>Choose Reading</span>
+                <BeginnerTooltip
+                  title="Step 1: Choose Your Reading"
+                  content="Pick any saved reading from the dropdown, or click Whole Torah to browse all 5 books, 54 Parshiyot, and 378 Aliyot offline."
+                  tip="Star a reading to keep it in your Favorites."
+                  align="left"
+                />
+              </span>
+              <span className="font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                {readingStats.mastered}/{readingStats.total} · {streakDays}d
+              </span>
             </div>
 
-            <button
-              type="button"
-              aria-label={
-                favorites.some((f) => f.readingId === activeReading.id)
-                  ? `Remove ${activeReading.title} from favorites`
-                  : `Add ${activeReading.title} to favorites`
-              }
-              aria-pressed={favorites.some((f) => f.readingId === activeReading.id)}
-              title={
-                favorites.some((f) => f.readingId === activeReading.id)
-                  ? 'Favorited (click to remove)'
-                  : 'Save reading to Favorites'
-              }
-              onClick={() =>
-                onToggleFavorite({
-                  readingId: activeReading.id,
-                  title: activeReading.title,
-                  hebrewTitle: activeReading.hebrewTitle,
-                  book: activeReading.book,
-                  sefariaRef: activeReading.sefariaRef,
-                  verseCount: activeReading.verses.length,
-                  addedAt: new Date().toISOString(),
-                })
-              }
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                favorites.some((f) => f.readingId === activeReading.id)
-                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
-                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#9A6B26] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#FCD34D]'
-              }`}
-            >
-              <Star
-                className={`h-3.5 w-3.5 ${
-                  favorites.some((f) => f.readingId === activeReading.id) ? 'fill-current' : ''
-                }`}
-                aria-hidden="true"
-              />
-              <span>
-                {favorites.some((f) => f.readingId === activeReading.id) ? 'Favorited' : 'Favorite'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="min-w-[125px] flex-1">
+                <label htmlFor="active-reading-select" className="sr-only">
+                  Select Torah Reading
+                </label>
+                <select
+                  id="active-reading-select"
+                  value={activeReading.id}
+                  onChange={(e) => onSelectReading(e.target.value)}
+                  className="w-full rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:focus:border-[#60A5FA]"
+                >
+                  {readings.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setShowWholeTorahModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-3 py-2 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
-            >
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Whole Torah</span>
-            </button>
-
-            {activeReading.id !== currentParsha.readingId && (
               <button
                 type="button"
-                onClick={onJumpToCurrentParsha}
-                title={`Jump to this Shabbat's reading (${currentParsha.shabbatDateLabel})`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#9A6B26]/40 bg-[#9A6B26]/10 px-2.5 py-2 text-xs font-medium text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/40 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
+                onClick={() => setShowWholeTorahModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
               >
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>This Week: {currentParsha.displayName.replace(/^Parashat\s+/, '')}</span>
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Whole Torah</span>
               </button>
-            )}
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#696054] dark:text-[#A69C8E]">
-              <span className="font-mono-tabular">
-                {readingStats.mastered}/{readingStats.total} mastered
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-tabular">
-                {streakDays} {streakDays === 1 ? 'day' : 'days'} streak
-              </span>
-              {lastAutosavedAt && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span title={`Autosaved at ${new Date(lastAutosavedAt).toLocaleTimeString()}`}>
-                    Autosaved
-                  </span>
-                </>
-              )}
-              {(!isOnline || settings.synagogueOfflineMode) && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 font-medium text-[#9A6B26] dark:text-[#E2B365]">
-                    <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Synagogue Offline Ready</span>
-                  </span>
-                </>
+              <button
+                type="button"
+                aria-label={
+                  favorites.some((f) => f.readingId === activeReading.id)
+                    ? `Remove ${activeReading.title} from favorites`
+                    : `Add ${activeReading.title} to favorites`
+                }
+                aria-pressed={favorites.some((f) => f.readingId === activeReading.id)}
+                title={
+                  favorites.some((f) => f.readingId === activeReading.id)
+                    ? 'Favorited (click to remove)'
+                    : 'Save reading to Favorites'
+                }
+                onClick={() =>
+                  onToggleFavorite({
+                    readingId: activeReading.id,
+                    title: activeReading.title,
+                    hebrewTitle: activeReading.hebrewTitle,
+                    book: activeReading.book,
+                    sefariaRef: activeReading.sefariaRef,
+                    verseCount: activeReading.verses.length,
+                    addedAt: new Date().toISOString(),
+                  })
+                }
+                className={`inline-flex items-center justify-center rounded-lg border p-1.5 text-xs font-medium transition-colors shrink-0 ${
+                  favorites.some((f) => f.readingId === activeReading.id)
+                    ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
+                    : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#9A6B26] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#FCD34D]'
+                }`}
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${
+                    favorites.some((f) => f.readingId === activeReading.id) ? 'fill-current' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {activeReading.id !== currentParsha.readingId && (
+                <button
+                  type="button"
+                  onClick={onJumpToCurrentParsha}
+                  title={`Jump to this Shabbat's reading (${currentParsha.shabbatDateLabel})`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#9A6B26]/40 bg-[#9A6B26]/10 px-2 py-1.5 text-xs font-medium text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/40 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>This Week</span>
+                </button>
               )}
             </div>
           </div>
 
-          {/* Right: Layout Mode, Guidance Mode, Utilities */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Layout Switcher */}
-            <div
-              role="group"
-              aria-label="Practice layout mode"
-              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
-            >
-              {(
-                [
-                  { id: 'tikkun' as LayoutMode, label: 'Two-Column Tikkun' },
-                  { id: 'focus' as LayoutMode, label: 'Verse Focus' },
-                ] as const
-              ).map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ layoutMode: mode.id })}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    settings.layoutMode === mode.id
-                      ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              ))}
+          {/* Group 2: Practice View & Guidance Level */}
+          <div className="rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/55 p-2.5 xl:col-span-3 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
+              <StepBadge step={2} active />
+              <span>Practice Mode</span>
+              <BeginnerTooltip
+                title="Step 2: How You Practice"
+                content="Tikkun shows vocalized Study text beside the unpointed Torah Scroll. Focus zooms into one verse at a time. Full → Trope → Vowels → Scroll gradually removes training wheels."
+                tip="Start on Two-Column Tikkun + Full."
+                align="left"
+              />
             </div>
 
-            {/* Guidance Mask Preset */}
-            <div
-              role="group"
-              aria-label="Guidance visibility preset"
-              className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
-            >
-              {PRACTICE_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onUpdateSettings({ practiceMode: m.id })}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    settings.practiceMode === m.id
-                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                role="group"
+                aria-label="Practice layout mode"
+                className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
+              >
+                {(
+                  [
+                    { id: 'tikkun' as LayoutMode, label: 'Tikkun', title: 'Two-Column Tikkun Korim side-by-side view' },
+                    { id: 'focus' as LayoutMode, label: 'Focus', title: 'Verse-by-verse single-verse zoom view' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    title={mode.title}
+                    onClick={() => onUpdateSettings({ layoutMode: mode.id })}
+                    className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      settings.layoutMode === mode.id
+                        ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Guidance visibility preset"
+                className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
+              >
+                {PRACTICE_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    title={
+                      m.id === 'full'
+                        ? 'Show both vowels (nikud) and cantillation marks (tropes)'
+                        : m.id === 'trope'
+                          ? 'Show melody marks only (hide vowels)'
+                          : m.id === 'vowels'
+                            ? 'Show vowels only (hide melody marks)'
+                            : 'Hide all marks like a real Sefer Torah'
+                    }
+                    onClick={() => onUpdateSettings({ practiceMode: m.id })}
+                    className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      settings.practiceMode === m.id
+                        ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
+          </div>
 
-            {/* Color Coding Toggle */}
-            <button
-              type="button"
-              onClick={() => onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })}
-              aria-pressed={settings.colorCodeTropes}
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                settings.colorCodeTropes
-                  ? 'border-[#1E3A8A]/40 bg-[#1E3A8A]/8 text-[#1E3A8A] dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD]'
-                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
-              }`}
-            >
-              Trope Colors
-            </button>
-
-            {/* Bet/Vet Dagesh Clarity Quick Toggle */}
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
-              }
-              aria-pressed={settings.highlightBegedkefet}
-              title="Highlight dotted Begedkefet letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ) so they stand out from Vet, Chaf, Fey, Sav"
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                settings.highlightBegedkefet
-                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
-                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
-              }`}
-            >
-              <span dir="rtl" className="font-hebrew-study-classic text-sm leading-none">
-                בּ/ב
-              </span>{' '}
-              <span>Bet/Vet</span>
-            </button>
-
-            {/* Script Font Switcher (Quick 4 Traditions + All 9 Scripts Dropdown) */}
-            <div
-              role="group"
-              aria-label="Hebrew script font"
-              className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
-            >
-              {(
-                [
-                  {
-                    id: 'stam' as ScrollFont,
-                    label: 'Ashkenaz',
-                    title: 'Ashkenaz Ktav Stam (SoferStamAshkenaz — clear collision-free nikud & letters)',
-                  },
-                  {
-                    id: 'arizal' as ScrollFont,
-                    label: 'Arizal',
-                    title: 'Arizal / Chassidic Ktav Stam (crowned calligraphy scaled for clear nikud)',
-                  },
-                  {
-                    id: 'sepharadi' as ScrollFont,
-                    label: 'Sepharadi',
-                    title: 'Sepharadi Ktav Stam (SoferStamSefarad — collision-free nikud & ta\'amim)',
-                  },
-                  {
-                    id: 'yemenite' as ScrollFont,
-                    label: 'Yemenite',
-                    title: 'Yemenite / Taj (Keter Aram Tsova — Aleppo Codex tradition with full nikud & tropes)',
-                  },
-                ] as const
-              ).map((fontOpt) => (
-                <button
-                  key={fontOpt.id}
-                  type="button"
-                  title={fontOpt.title}
-                  aria-pressed={settings.scrollFont === fontOpt.id}
-                  onClick={() => handleSelectScriptFont(fontOpt.id)}
-                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    settings.scrollFont === fontOpt.id
-                      ? 'bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:bg-[#26231F] dark:text-[#FCD34D]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                  }`}
-                >
-                  {fontOpt.label}
-                </button>
-              ))}
-              <select
-                aria-label="All 9 Hebrew script fonts"
-                value={settings.scrollFont}
-                onChange={(e) => handleSelectScriptFont(e.target.value as ScrollFont)}
-                title="Choose from all 9 Hebrew scripts (including Yemenite, Taamey Ashkenaz, Vilna, Shofar, Rashi & Clear Nikud)"
-                className={`ml-0.5 max-w-[120px] cursor-pointer rounded-md border px-1.5 py-1 text-xs font-medium transition-colors ${
-                  settings.scrollFont !== 'stam' &&
-                  settings.scrollFont !== 'arizal' &&
-                  settings.scrollFont !== 'sepharadi' &&
-                  settings.scrollFont !== 'yemenite'
-                    ? 'border-[#9A6B26]/40 bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:border-[#E2B365]/40 dark:bg-[#26231F] dark:text-[#FCD34D]'
-                    : 'border-transparent bg-transparent text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+          {/* Group 3: Script & Readability */}
+          <div className="rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/55 p-2.5 xl:col-span-3 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <div className="mb-2 flex items-center justify-between gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
+              <span className="inline-flex items-center gap-1.5">
+                <StepBadge step={3} active />
+                <span>Script &amp; Clarity</span>
+                <BeginnerTooltip
+                  title="Step 3: Pick Your Script & Text Size"
+                  content="Switch between 9 Hebrew fonts (including Clear Nikud for beginners, Ashkenaz, Arizal, Sepharadi, and Yemenite) and adjust letter size with A-/A+."
+                  tip="Click 'More' for Bet/Vet highlight, Trope Colors, and Offline toggles."
+                  align="center"
+                />
+              </span>
+              <button
+                type="button"
+                aria-expanded={showMoreToolbarOptions}
+                onClick={() => setShowMoreToolbarOptions((prev) => !prev)}
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  showMoreToolbarOptions
+                    ? 'bg-[#1E3A8A]/12 text-[#1E3A8A] dark:bg-[#60A5FA]/18 dark:text-[#93C5FD]'
+                    : 'text-[#1E3A8A] hover:underline dark:text-[#60A5FA]'
                 }`}
               >
+                <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                <span>{showMoreToolbarOptions ? 'Hide More' : 'More'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                aria-label="Hebrew script font (9 scripts)"
+                value={settings.scrollFont}
+                onChange={(e) => handleSelectScriptFont(e.target.value as ScrollFont)}
+                title="Choose from all 9 Hebrew scripts"
+                className="min-w-[130px] flex-1 cursor-pointer rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1]"
+              >
                 {SCROLL_FONT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id} className="bg-[#FFFFFF] text-[#1C1917] dark:bg-[#1E1C19] dark:text-[#F2ECE1]">
+                  <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
                 ))}
               </select>
+
+              {/* Font Scale Stepper */}
+              <div className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#1E1C19]">
+                <button
+                  type="button"
+                  aria-label="Decrease Hebrew text size"
+                  title="Make Hebrew text smaller"
+                  onClick={() => handleDynamicScaleChange(settings.hebrewFontScale - 0.1)}
+                  className="px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+                >
+                  A-
+                </button>
+                <span className="border-x border-[#E4DCCB] px-1.5 text-[11px] text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
+                  <Type className="h-3 w-3" aria-hidden="true" />
+                </span>
+                <button
+                  type="button"
+                  aria-label="Increase Hebrew text size"
+                  title="Make Hebrew text larger"
+                  onClick={() => handleDynamicScaleChange(settings.hebrewFontScale + 0.1)}
+                  className="px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+                >
+                  A+
+                </button>
+              </div>
             </div>
+          </div>
 
-            {/* Settings Button */}
-            <button
-              type="button"
-              onClick={() => setShowSettingsModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
-            >
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Settings</span>
-            </button>
-
-            {/* Font Scale Stepper */}
-            <div className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#141311]">
-              <button
-                type="button"
-                aria-label="Decrease Hebrew text size"
-                onClick={() => handleDynamicScaleChange(settings.hebrewFontScale - 0.1)}
-                className="px-2 py-1.5 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
-              >
-                A-
-              </button>
-              <span className="border-x border-[#E4DCCB] px-1.5 text-[11px] text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
-                <Type className="h-3 w-3" aria-hidden="true" />
+          {/* Group 4: Bookmarks, Settings & Beginner Guide */}
+          <div className="rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/55 p-2.5 xl:col-span-3 dark:border-[#332E27] dark:bg-[#141311]/55">
+            <div className="mb-2 flex items-center justify-between gap-1 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
+              <span className="inline-flex items-center gap-1.5">
+                <StepBadge step={4} active />
+                <span>Tools &amp; Help</span>
               </span>
-              <button
-                type="button"
-                aria-label="Increase Hebrew text size"
-                onClick={() => handleDynamicScaleChange(settings.hebrewFontScale + 0.1)}
-                className="px-2 py-1.5 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
-              >
-                A+
-              </button>
-            </div>
-
-            {/* Pinned Verses Sidebar / Overlay Trigger */}
-            <button
-              type="button"
-              onClick={() => setShowPinnedDrawer(true)}
-              aria-label={`Open pinned verses (${pinnedVerses.length} saved)`}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                pinnedVerses.length > 0
-                  ? 'border-[#9A6B26]/50 bg-[#9A6B26]/10 text-[#854D0E] hover:bg-[#9A6B26]/18 dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D] dark:hover:bg-[#E2B365]/22'
-                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
-              }`}
-            >
-              <Pin
-                className={`h-3.5 w-3.5 ${pinnedVerses.length > 0 ? 'fill-current' : ''}`}
-                aria-hidden="true"
-              />
-              <span>Pinned</span>
-              {pinnedVerses.length > 0 && (
-                <span className="rounded bg-[#FFFFFF]/80 px-1 font-mono-tabular text-[10px] font-semibold dark:bg-[#141311]/70">
-                  {pinnedVerses.length}
+              {lastAutosavedAt && (
+                <span
+                  className="text-[10px] font-normal text-[#696054] dark:text-[#A69C8E]"
+                  title={`Autosaved at ${new Date(lastAutosavedAt).toLocaleTimeString()}`}
+                >
+                  Saved
                 </span>
               )}
-            </button>
+            </div>
 
-            {/* Save Practice Session */}
-            <button
-              type="button"
-              onClick={openSaveSession}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
-            >
-              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Save Session</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowPinnedDrawer(true)}
+                title="Jump to your pinned verses (press P to pin the active verse)"
+                aria-label={`Open pinned verses (${pinnedVerses.length} saved)`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  pinnedVerses.length > 0
+                    ? 'border-[#9A6B26]/50 bg-[#9A6B26]/10 text-[#854D0E] hover:bg-[#9A6B26]/18 dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
+                    : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                }`}
+              >
+                <Pin
+                  className={`h-3.5 w-3.5 ${pinnedVerses.length > 0 ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Pins</span>
+                {pinnedVerses.length > 0 && (
+                  <span className="rounded bg-[#FFFFFF]/80 px-1 font-mono-tabular text-[10px] font-semibold dark:bg-[#141311]/70">
+                    {pinnedVerses.length}
+                  </span>
+                )}
+              </button>
 
-            {/* Offline Mode Quick Switch */}
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({ synagogueOfflineMode: !settings.synagogueOfflineMode })
-              }
-              aria-pressed={settings.synagogueOfflineMode}
-              title="Toggle Synagogue Offline Mode (disables network requests)"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                settings.synagogueOfflineMode
-                  ? 'border-[#9A6B26] bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365] dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
-                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-              }`}
-            >
-              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{settings.synagogueOfflineMode ? 'Shul Offline' : 'Offline Mode'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                title="Open all numbered settings & quick presets"
+                className="inline-flex items-center justify-center rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] p-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] shrink-0 dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+              >
+                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
 
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
-              }
-              aria-label={`Switch to ${settings.theme === 'dark' ? 'parchment light' : 'dim-light dark'} mode`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
-            >
-              {settings.theme === 'dark' ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-[#E2B365]" aria-hidden="true" />
-                  <span>Parchment</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-[#1E3A8A]" aria-hidden="true" />
-                  <span>Dark</span>
-                </>
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={handleToggleGuide}
+                aria-pressed={showBeginnerGuide}
+                title="Show or hide the 4-Step Beginner Guide & Hebrew Glossary"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  showBeginnerGuide
+                    ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
+                    : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                }`}
+              >
+                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Guide</span>
+              </button>
+
+              <KeyboardShortcutsTrigger
+                onOpenModal={() => setShowShortcutsModal(true)}
+                variant="toolbar"
+                align="right"
+              />
+            </div>
           </div>
         </div>
+
+        {/* Expandable Secondary Tray: Extra Reading Aids, Quick Script Shortcuts, Session & Theme */}
+        {showMoreToolbarOptions && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E4DCCB] pt-3 dark:border-[#332E27]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold text-[#696054] dark:text-[#A69C8E]">
+                Quick Aids:
+              </span>
+
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })}
+                aria-pressed={settings.colorCodeTropes}
+                title="Color-code words by cantillation pause strength (Major Stop, Mid-Verse, Sub-Clause, Connector)"
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  settings.colorCodeTropes
+                    ? 'border-[#1E3A8A]/40 bg-[#1E3A8A]/8 text-[#1E3A8A] dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD]'
+                    : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+                }`}
+              >
+                Trope Colors
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
+                }
+                aria-pressed={settings.highlightBegedkefet}
+                title="Highlight dotted Begedkefet letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ) so they stand out from Vet, Chaf, Fey, Sav"
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  settings.highlightBegedkefet
+                    ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
+                    : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+                }`}
+              >
+                <span dir="rtl" className="font-hebrew-study-classic text-sm leading-none">
+                  בּ/ב
+                </span>{' '}
+                <span>Bet/Vet</span>
+              </button>
+
+              <div
+                role="group"
+                aria-label="Popular Hebrew scripts"
+                className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#141311]"
+              >
+                {(
+                  [
+                    { id: 'stam' as ScrollFont, label: 'Ashkenaz' },
+                    { id: 'arizal' as ScrollFont, label: 'Arizal' },
+                    { id: 'sepharadi' as ScrollFont, label: 'Sepharadi' },
+                    { id: 'yemenite' as ScrollFont, label: 'Yemenite' },
+                    { id: 'classic' as ScrollFont, label: 'Clear Nikud' },
+                  ] as const
+                ).map((fontOpt) => (
+                  <button
+                    key={fontOpt.id}
+                    type="button"
+                    onClick={() => handleSelectScriptFont(fontOpt.id)}
+                    className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                      settings.scrollFont === fontOpt.id
+                        ? 'bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:bg-[#26231F] dark:text-[#FCD34D]'
+                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    {fontOpt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openSaveSession}
+                title="Save a custom verse range and audio speed as a reusable practice session"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Save Session</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ synagogueOfflineMode: !settings.synagogueOfflineMode })
+                }
+                aria-pressed={settings.synagogueOfflineMode}
+                title="Synagogue Offline Mode blocks external web requests and uses only bundled offline Torah data"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                  settings.synagogueOfflineMode
+                    ? 'border-[#9A6B26] bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365] dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
+                    : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{settings.synagogueOfflineMode ? 'Shul Offline' : 'Offline Mode'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+                }
+                aria-label={`Switch to ${settings.theme === 'dark' ? 'parchment light' : 'dim-light dark'} mode`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+              >
+                {settings.theme === 'dark' ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-[#E2B365]" aria-hidden="true" />
+                    <span>Parchment</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-[#1E3A8A]" aria-hidden="true" />
+                    <span>Dark</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Active Session Filter Banner if launched from Saved Sessions */}
         {rangeLimit && (
@@ -2349,6 +2568,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     onClick={() =>
                       onUpdateSettings({ veilStudyColumn: !settings.veilStudyColumn })
                     }
+                    title="Softly blur the vocalized Study column so you can test reading from the unpointed Sefer Torah scroll (click any word to peek, or press V)"
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       settings.veilStudyColumn
                         ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white dark:border-[#60A5FA] dark:bg-[#60A5FA] dark:text-[#141311]'
@@ -2367,6 +2587,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       </>
                     )}
                   </button>
+                  <BeginnerTooltip
+                    title="Tikkun View Controls"
+                    content="Remove Boxes hides borders for a clean book feel, Switch Columns flips left/right sides, Infinite Scroll continues into the next Torah chapter automatically, and Veil Study blurs vowels so you can test yourself."
+                    align="right"
+                  />
                   <div
                     dir="rtl"
                     className={`hidden ${studyFontClass} text-2xl font-normal text-[#1C1917] sm:block dark:text-[#F2ECE1]`}
@@ -2386,8 +2611,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="mr-1 font-semibold text-[#696054] dark:text-[#A69C8E]">
-                      Aliyot ({parshaContext.parsha.name}):
+                    <span className="mr-1 inline-flex items-center gap-1 font-semibold text-[#696054] dark:text-[#A69C8E]">
+                      <span>Aliyot ({parshaContext.parsha.name}):</span>
+                      <BeginnerTooltip
+                        title="What are Aliyot?"
+                        content="Each weekly Torah portion is divided into 7 numbered sections (Rishon through Shevi'i). Click any Aliyah to jump straight to that section."
+                        align="left"
+                      />
                     </span>
                     <button
                       type="button"
@@ -2498,12 +2728,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto">
-                  <span
-                    className="hidden items-center gap-1 text-[11px] text-[#696054] xl:inline-flex dark:text-[#A69C8E]"
-                    title="Keyboard shortcuts: Arrow Up/Down or J/K to move verse-by-verse, PageUp/PageDown or Space to scroll smoothly, Home/End to jump, P to pin active verse, V to veil study column"
-                  >
-                    <span>↑/↓ verse · PgDn/Space scroll · P pin</span>
-                  </span>
+                  <KeyboardShortcutsTrigger
+                    onOpenModal={() => setShowShortcutsModal(true)}
+                    variant="inline"
+                    align="right"
+                  />
                   <button
                     type="button"
                     onClick={() => setSyncLeadingWithScale((prev) => !prev)}
@@ -3797,6 +4026,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onUpdatePinNote={onUpdatePinNote}
         onRemovePin={onRemovePinVerse}
         onClose={() => setShowPinnedDrawer(false)}
+      />
+      <KeyboardShortcutsModal
+        isOpen={showShortcutsModal}
+        onClose={() => setShowShortcutsModal(false)}
       />
     </div>
   );
