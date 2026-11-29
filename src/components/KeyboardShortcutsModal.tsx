@@ -101,6 +101,50 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       },
       {
         step: 2,
+        title: g.tikkunView.title,
+        subtitle: g.tikkunView.subtitle,
+        items: [
+          {
+            keys: ['T'],
+            label: g.tikkunView.toggleLayout,
+            detail: g.tikkunView.toggleLayoutDetail,
+          },
+          {
+            keys: ['F', 'Shift + F'],
+            separator: '/',
+            label: g.tikkunView.cycleScript,
+            detail: g.tikkunView.cycleScriptDetail,
+          },
+          {
+            keys: ['1', '2', '3', '4'],
+            separator: '/',
+            label: g.tikkunView.practiceModes,
+            detail: g.tikkunView.practiceModesDetail,
+          },
+          {
+            keys: ['S'],
+            label: g.tikkunView.swapColumns,
+            detail: g.tikkunView.swapColumnsDetail,
+          },
+          {
+            keys: ['X'],
+            label: g.tikkunView.toggleBoxes,
+            detail: g.tikkunView.toggleBoxesDetail,
+          },
+          {
+            keys: ['I'],
+            label: g.tikkunView.infiniteScroll,
+            detail: g.tikkunView.infiniteScrollDetail,
+          },
+          {
+            keys: ['D'],
+            label: g.tikkunView.toggleTheme,
+            detail: g.tikkunView.toggleThemeDetail,
+          },
+        ],
+      },
+      {
+        step: 3,
         title: g.audio.title,
         subtitle: g.audio.subtitle,
         items: [
@@ -132,7 +176,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         ],
       },
       {
-        step: 3,
+        step: 4,
         title: g.reading.title,
         subtitle: g.reading.subtitle,
         items: [
@@ -152,18 +196,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             detail: g.reading.highContrastNikudDetail,
           },
           {
-            keys: ['+', '-'],
+            keys: ['+', '-', '0'],
             separator: '/',
             label: g.reading.scaleText,
-            detail: g.reading.scaleTextDetail,
+            detail: `${g.reading.scaleTextDetail} · ${g.reading.resetTextSize}`,
           },
-        ],
-      },
-      {
-        step: 4,
-        title: g.bookmarks.title,
-        subtitle: g.bookmarks.subtitle,
-        items: [
           {
             keys: ['P'],
             label: g.bookmarks.pinVerse,
@@ -385,6 +422,22 @@ export const KeyboardShortcutsTrigger: React.FC<KeyboardShortcutsTriggerProps> =
               <KeyCombo keys={['Space']} />
             </div>
             <div className="flex items-center justify-between gap-2">
+              <span className="text-[#696054] dark:text-[#A69C8E]">
+                {t.shortcuts.quick.layoutScript}
+              </span>
+              <span dir="ltr" className="inline-flex items-center gap-1">
+                <KeyCap label="T" />
+                <span className="text-[10px] text-[#696054] dark:text-[#A69C8E]">·</span>
+                <KeyCap label="F" />
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#696054] dark:text-[#A69C8E]">
+                {t.shortcuts.quick.practiceModes}
+              </span>
+              <KeyCombo keys={['1–4']} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[#696054] dark:text-[#A69C8E]">{t.shortcuts.quick.playStop}</span>
               <KeyCombo keys={['A']} />
             </div>
@@ -405,6 +458,7 @@ export const KeyboardShortcutsTrigger: React.FC<KeyboardShortcutsTriggerProps> =
                 <KeyCap label="V" />
                 <KeyCap label="N" />
                 <KeyCap label="C" />
+                <KeyCap label="S" />
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">

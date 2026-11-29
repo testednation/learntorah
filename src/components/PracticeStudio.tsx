@@ -234,6 +234,27 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     'parshiyot' | 'holidays' | 'chapters' | 'favorites'
   >('parshiyot');
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+  const [shortcutToast, setShortcutToast] = useState<{ key: string; label: string } | null>(null);
+  const shortcutToastTimerRef = useRef<number | null>(null);
+
+  const flashShortcutToast = useCallback((key: string, label: string) => {
+    setShortcutToast({ key, label });
+    if (shortcutToastTimerRef.current !== null) {
+      window.clearTimeout(shortcutToastTimerRef.current);
+    }
+    shortcutToastTimerRef.current = window.setTimeout(() => {
+      setShortcutToast(null);
+      shortcutToastTimerRef.current = null;
+    }, 1700);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (shortcutToastTimerRef.current !== null) {
+        window.clearTimeout(shortcutToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Infinite scroll & progressive rendering state
   const [appendedItems, setAppendedItems] = useState<StreamVerseItem[]>([]);
@@ -744,12 +765,17 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     ]
   );
 
-  // Global keyboard shortcuts: navigation, playback control, reading controls, and bookmarking
+  // Global keyboard shortcuts: navigation, Tikkun layout & script, playback, reading controls, and bookmarking
   const keyboardStateRef = useRef({
     otherModalsOpen: false,
     showPinnedDrawer: false,
     externalOverlayOpen: false,
     layoutMode: settings.layoutMode,
+    practiceMode: settings.practiceMode,
+    scrollFont: settings.scrollFont,
+    swapTikkunColumns: settings.swapTikkunColumns,
+    hideVerseBoxes: settings.hideVerseBoxes,
+    theme: settings.theme,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
     reachedEndOfTorah,
@@ -771,6 +797,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     buildPinDraftForVerse,
     onUpdateSettings,
     handleTogglePlayVerse,
+    flashShortcutToast,
   });
 
   keyboardStateRef.current = {
@@ -778,6 +805,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     showPinnedDrawer,
     externalOverlayOpen,
     layoutMode: settings.layoutMode,
+    practiceMode: settings.practiceMode,
+    scrollFont: settings.scrollFont,
+    swapTikkunColumns: settings.swapTikkunColumns,
+    hideVerseBoxes: settings.hideVerseBoxes,
+    theme: settings.theme,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
     reachedEndOfTorah,
@@ -799,6 +831,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     buildPinDraftForVerse,
     onUpdateSettings,
     handleTogglePlayVerse,
+    flashShortcutToast,
   };
 
   useEffect(() => {
@@ -951,6 +984,89 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         return;
       }
 
+      // T -> Toggle Double Two-Column Tikkun <-> Single-Verse Focus view
+      if ((key === 't' || key === 'T') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextLayout: LayoutMode = ctx.layoutMode === 'tikkun' ? 'focus' : 'tikkun';
+        ctx.onUpdateSettings({ layoutMode: nextLayout });
+        ctx.flashShortcutToast(
+          'T',
+          nextLayout === 'tikkun' ? 'Two-Column Tikkun' : 'Verse Focus View'
+        );
+        return;
+      }
+
+      // F / Shift+F -> Cycle Hebrew script font forward / backward across all 9 scripts
+      if ((key === 'f' || key === 'F') && !isInteractiveTarget) {
+        e.preventDefault();
+        const idx = SCROLL_FONT_OPTIONS.findIndex((opt) => opt.id === ctx.scrollFont);
+        const step = e.shiftKey ? -1 : 1;
+        const nextIdx =
+          ((idx >= 0 ? idx : 0) + step + SCROLL_FONT_OPTIONS.length) %
+          SCROLL_FONT_OPTIONS.length;
+        const nextFont = SCROLL_FONT_OPTIONS[nextIdx];
+        ctx.onUpdateSettings({
+          scrollFont: nextFont.id,
+          useStamFont: nextFont.id !== 'classic',
+        });
+        ctx.flashShortcutToast(e.shiftKey ? 'Shift+F' : 'F', `Script: ${nextFont.label}`);
+        return;
+      }
+
+      // 1 / 2 / 3 / 4 -> Switch Practice Mode (Full Study, Trope Only, Vowels Only, Sefer Torah)
+      if ((key === '1' || key === '2' || key === '3' || key === '4') && !isInteractiveTarget) {
+        e.preventDefault();
+        const modeMap: Record<string, { id: PracticeMode; label: string }> = {
+          '1': { id: 'full', label: 'Full Study' },
+          '2': { id: 'trope', label: 'Trope Only' },
+          '3': { id: 'vowels', label: 'Vowels Only' },
+          '4': { id: 'scroll', label: 'Sefer Torah' },
+        };
+        const chosen = modeMap[key];
+        ctx.onUpdateSettings({ practiceMode: chosen.id });
+        ctx.flashShortcutToast(key, `Mode: ${chosen.label}`);
+        return;
+      }
+
+      // S -> Swap Left / Right Tikkun Columns
+      if ((key === 's' || key === 'S') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextSwap = !ctx.swapTikkunColumns;
+        ctx.onUpdateSettings({ swapTikkunColumns: nextSwap });
+        ctx.flashShortcutToast(
+          'S',
+          nextSwap ? 'Columns Swapped (Scroll Left)' : 'Standard Columns (Scroll Right)'
+        );
+        return;
+      }
+
+      // X -> Toggle Verse Boxes in Tikkun view
+      if ((key === 'x' || key === 'X') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextHide = !ctx.hideVerseBoxes;
+        ctx.onUpdateSettings({ hideVerseBoxes: nextHide });
+        ctx.flashShortcutToast('X', nextHide ? 'Verse Boxes Hidden' : 'Verse Boxes Shown');
+        return;
+      }
+
+      // I -> Toggle Infinite Scroll
+      if ((key === 'i' || key === 'I') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextInf = !ctx.infiniteScroll;
+        ctx.onUpdateSettings({ infiniteScroll: nextInf });
+        ctx.flashShortcutToast('I', nextInf ? 'Infinite Scroll: On' : 'Infinite Scroll: Off');
+        return;
+      }
+
+      // D -> Toggle Parchment Light / Dark Theme
+      if ((key === 'd' || key === 'D') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextTheme = ctx.theme === 'dark' ? 'light' : 'dark';
+        ctx.onUpdateSettings({ theme: nextTheme });
+        ctx.flashShortcutToast('D', nextTheme === 'dark' ? 'Dark Mode' : 'Parchment Light');
+        return;
+      }
+
       // P -> toggle pin on active verse
       if ((key === 'p' || key === 'P') && !isInteractiveTarget) {
         e.preventDefault();
@@ -961,21 +1077,38 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       // V -> toggle Veil Study Column in Tikkun mode
       if ((key === 'v' || key === 'V') && ctx.layoutMode === 'tikkun' && !isInteractiveTarget) {
         e.preventDefault();
-        ctx.onUpdateSettings({ veilStudyColumn: !ctx.veilStudyColumn });
+        const nextVeil = !ctx.veilStudyColumn;
+        ctx.onUpdateSettings({ veilStudyColumn: nextVeil });
+        ctx.flashShortcutToast('V', nextVeil ? 'Study Column Veiled' : 'Study Column Revealed');
         return;
       }
 
       // C -> toggle Trope Colors
       if ((key === 'c' || key === 'C') && !isInteractiveTarget) {
         e.preventDefault();
-        ctx.onUpdateSettings({ colorCodeTropes: !ctx.colorCodeTropes });
+        const nextColor = !ctx.colorCodeTropes;
+        ctx.onUpdateSettings({ colorCodeTropes: nextColor });
+        ctx.flashShortcutToast('C', nextColor ? 'Trope Colors: On' : 'Trope Colors: Off');
         return;
       }
 
       // N -> toggle High-Contrast Nikud
       if ((key === 'n' || key === 'N') && !isInteractiveTarget) {
         e.preventDefault();
-        ctx.onUpdateSettings({ clearNikud: !ctx.clearNikud });
+        const nextNikud = !ctx.clearNikud;
+        ctx.onUpdateSettings({ clearNikud: nextNikud });
+        ctx.flashShortcutToast(
+          'N',
+          nextNikud ? 'High-Contrast Nikud: On' : 'High-Contrast Nikud: Off'
+        );
+        return;
+      }
+
+      // 0 -> Reset Hebrew text size and line height to default (100%)
+      if (key === '0' && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.onUpdateSettings({ hebrewFontScale: 1.0, hebrewLeading: 2.2 });
+        ctx.flashShortcutToast('0', 'Text Size Reset (100%)');
         return;
       }
 
@@ -999,6 +1132,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         } else {
           ctx.onUpdateSettings({ hebrewFontScale: clampedScale });
         }
+        ctx.flashShortcutToast(key === '-' ? '-' : '+', `Text Size: ${Math.round(clampedScale * 100)}%`);
       }
     };
 
@@ -2330,8 +2464,16 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               >
                 {(
                   [
-                    { id: 'tikkun' as LayoutMode, label: t.studio.tikkun, title: 'Two-Column Tikkun Korim side-by-side view' },
-                    { id: 'focus' as LayoutMode, label: t.studio.focus, title: 'Verse-by-verse single-verse zoom view' },
+                    {
+                      id: 'tikkun' as LayoutMode,
+                      label: t.studio.tikkun,
+                      title: 'Two-Column Tikkun Korim side-by-side view (Shortcut: T)',
+                    },
+                    {
+                      id: 'focus' as LayoutMode,
+                      label: t.studio.focus,
+                      title: 'Verse-by-verse single-verse zoom view (Shortcut: T)',
+                    },
                   ] as const
                 ).map((mode) => (
                   <button
@@ -2355,7 +2497,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 aria-label="Guidance visibility preset"
                 className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
               >
-                {PRACTICE_MODES.map((m) => {
+                {PRACTICE_MODES.map((m, idx) => {
                   const localizedModeLabel =
                     m.id === 'full'
                       ? t.studio.fullStudy
@@ -2364,18 +2506,19 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         : m.id === 'vowels'
                           ? t.studio.vowelsOnly
                           : t.studio.seferTorah;
+                  const hotkeyNum = idx + 1;
                   return (
                     <button
                       key={m.id}
                       type="button"
                       title={
                         m.id === 'full'
-                          ? 'Show both vowels (nikud) and cantillation marks (tropes)'
+                          ? `Show both vowels (nikud) and cantillation marks (tropes) (Shortcut: ${hotkeyNum})`
                           : m.id === 'trope'
-                            ? 'Show melody marks only (hide vowels)'
+                            ? `Show melody marks only (hide vowels) (Shortcut: ${hotkeyNum})`
                             : m.id === 'vowels'
-                              ? 'Show vowels only (hide melody marks)'
-                              : 'Hide all marks like a real Sefer Torah'
+                              ? `Show vowels only (hide melody marks) (Shortcut: ${hotkeyNum})`
+                              : `Hide all marks like a real Sefer Torah (Shortcut: ${hotkeyNum})`
                       }
                       onClick={() => onUpdateSettings({ practiceMode: m.id })}
                       className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
@@ -2401,7 +2544,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <BeginnerTooltip
                   title="Step 3: Pick Your Script & Text Size"
                   content="Switch between 9 Hebrew fonts (including Clear Nikud for beginners, Ashkenaz, Arizal, Sepharadi, and Yemenite) and adjust letter size with A-/A+."
-                  tip="Click 'More' for Bet/Vet highlight, Trope Colors, and Offline toggles."
+                  tip="Press F (or Shift+F) anytime to cycle scripts quickly."
                   align="center"
                 />
               </span>
@@ -2425,7 +2568,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 aria-label="Hebrew script font (9 scripts)"
                 value={settings.scrollFont}
                 onChange={(e) => handleSelectScriptFont(e.target.value as ScrollFont)}
-                title="Choose from all 9 Hebrew scripts"
+                title="Choose from all 9 Hebrew scripts (Shortcut: F / Shift+F)"
                 className="min-w-[130px] flex-1 cursor-pointer rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1]"
               >
                 {SCROLL_FONT_OPTIONS.map((opt) => (
@@ -2749,7 +2892,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes })
                     }
                     aria-pressed={settings.hideVerseBoxes}
-                    title="Remove or show borders and boxes around verses and columns"
+                    title="Remove or show borders and boxes around verses and columns (Shortcut: X)"
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       settings.hideVerseBoxes
                         ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
@@ -2767,7 +2910,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     onClick={() =>
                       onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns })
                     }
-                    title="Switch left and right Tikkun columns"
+                    title="Switch left and right Tikkun columns (Shortcut: S)"
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       settings.swapTikkunColumns
                         ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
@@ -2785,7 +2928,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         onUpdateSettings({ infiniteScroll: !settings.infiniteScroll })
                       }
                       aria-pressed={settings.infiniteScroll}
-                      title="Automatically continue scrolling into the next Torah chapters and parshiyot"
+                      title="Automatically continue scrolling into the next Torah chapters and parshiyot (Shortcut: I)"
                       className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                         settings.infiniteScroll
                           ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
@@ -4360,6 +4503,22 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onRemovePin={onRemovePinVerse}
         onClose={() => setShowPinnedDrawer(false)}
       />
+
+      {shortcutToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-[#E4DCCB] bg-[#1C1917]/92 px-3.5 py-2 text-xs font-medium text-[#FAF7F0] shadow-xl backdrop-blur-xs dark:border-[#443D33] dark:bg-[#FAF7F0]/95 dark:text-[#1C1917]"
+        >
+          <kbd
+            dir="ltr"
+            className="rounded border border-white/25 bg-white/15 px-1.5 py-0.5 font-mono-tabular text-[11px] font-semibold dark:border-[#1C1917]/20 dark:bg-[#1C1917]/10"
+          >
+            {shortcutToast.key}
+          </kbd>
+          <span>{shortcutToast.label}</span>
+        </div>
+      )}
     </div>
   );
 };

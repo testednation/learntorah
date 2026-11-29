@@ -83,6 +83,24 @@ export interface TranslationDictionary {
         speedUpDetail: string;
         stopClose: string;
       };
+      tikkunView: {
+        title: string;
+        subtitle: string;
+        toggleLayout: string;
+        toggleLayoutDetail: string;
+        cycleScript: string;
+        cycleScriptDetail: string;
+        practiceModes: string;
+        practiceModesDetail: string;
+        swapColumns: string;
+        swapColumnsDetail: string;
+        toggleBoxes: string;
+        toggleBoxesDetail: string;
+        infiniteScroll: string;
+        infiniteScrollDetail: string;
+        toggleTheme: string;
+        toggleThemeDetail: string;
+      };
       reading: {
         title: string;
         subtitle: string;
@@ -94,6 +112,7 @@ export interface TranslationDictionary {
         highContrastNikudDetail: string;
         scaleText: string;
         scaleTextDetail: string;
+        resetTextSize: string;
       };
       bookmarks: {
         title: string;
@@ -108,6 +127,8 @@ export interface TranslationDictionary {
     quick: {
       nextPrev: string;
       scrollPage: string;
+      layoutScript: string;
+      practiceModes: string;
       playStop: string;
       loopTempo: string;
       readingToggles: string;
@@ -382,9 +403,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           speedUpDetail: 'Maximum 1.4× for fluent reading pace',
           stopClose: 'Stop audio / close overlay',
         },
+        tikkunView: {
+          title: 'Tikkun View & Script',
+          subtitle: 'Switch layouts, Hebrew scripts, practice modes, and columns instantly',
+          toggleLayout: 'Toggle Double Tikkun / Focus view',
+          toggleLayoutDetail: 'Switches between side-by-side Tikkun and single-verse Focus',
+          cycleScript: 'Cycle Hebrew script font',
+          cycleScriptDetail: 'Ashkenaz STAM, Arizal, Sepharadi, Yemenite, Vilna, Rashi & more (Shift+F reverses)',
+          practiceModes: 'Switch practice mode',
+          practiceModesDetail: '1 Full Study · 2 Trope Only · 3 Vowels Only · 4 Sefer Torah',
+          swapColumns: 'Swap Tikkun columns',
+          swapColumnsDetail: 'Flips Study and Sefer Torah columns left ↔ right',
+          toggleBoxes: 'Toggle verse boxes',
+          toggleBoxesDetail: 'Removes or restores borders around verses in Tikkun view',
+          infiniteScroll: 'Toggle Infinite Scroll',
+          infiniteScrollDetail: 'Automatically loads the next chapter as you read',
+          toggleTheme: 'Toggle Parchment / Dark theme',
+          toggleThemeDetail: 'Switches between warm parchment light and dark mode',
+        },
         reading: {
-          title: 'Reading Controls',
-          subtitle: 'Self-test and toggle visual reading clarity',
+          title: 'Reading Aids & Bookmarks',
+          subtitle: 'Self-test clarity, text scaling, pins, and overlays',
           veilStudy: 'Toggle Veil Study Column',
           veilStudyDetail: 'Blurs vowels in Two-Column Tikkun mode to test yourself',
           tropeColors: 'Toggle Trope Colors',
@@ -393,6 +432,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           highContrastNikudDetail: 'Separates vowels, dagesh, and tropes in stark ink',
           scaleText: 'Increase / decrease Hebrew text size',
           scaleTextDetail: 'Dynamically adjusts font size and line height',
+          resetTextSize: 'Reset Hebrew text size (100%)',
         },
         bookmarks: {
           title: 'Bookmarks & Overlays',
@@ -407,6 +447,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       quick: {
         nextPrev: 'Next / Prev verse',
         scrollPage: 'Smooth scroll page',
+        layoutScript: 'Double / Focus · Script',
+        practiceModes: 'Study / Trope / Vowels / Scroll',
         playStop: 'Play / Stop audio',
         loopTempo: 'Loop / Tempo',
         readingToggles: 'Veil / Nikud+ / Colors',
@@ -680,9 +722,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           speedUpDetail: 'מקסימום 1.4× לקריאה שוטפת',
           stopClose: 'עצור שמע / סגור חלון',
         },
+        tikkunView: {
+          title: 'תצוגת תיקון וכתב סת״ם',
+          subtitle: 'מעבר מיידי בין פריסות, כתבים, מצבי תרגול ועמודות',
+          toggleLayout: 'מעבר בין תיקון דו-עמודי למיקוד',
+          toggleLayoutDetail: 'מחליף בין תצוגת שתי עמודות לתצוגת פסוק בודד',
+          cycleScript: 'החלפת גופן כתב עברי',
+          cycleScriptDetail: 'אשכנז, אריז״ל, ספרדי, תימני, וילנה, רש״י ועוד (Shift+F אחורה)',
+          practiceModes: 'החלפת מצב תרגול',
+          practiceModesDetail: '1 מלא · 2 טעמים בלבד · 3 ניקוד בלבד · 4 ספר תורה',
+          swapColumns: 'החלפת צדדי עמודות התיקון',
+          swapColumnsDetail: 'מחליף ימין ↔ שמאל בין עמודת הלימוד לספר התורה',
+          toggleBoxes: 'הצגה / הסרת מסגרות פסוקים',
+          toggleBoxesDetail: 'מסיר או מחזיר קווי מסגרת סביב הפסוקים בתיקון',
+          infiniteScroll: 'הפעלה / כיבוי גלילה אינסופית',
+          infiniteScrollDetail: 'טוען אוטומטית את הפרק הבא בהמשך הגלילה',
+          toggleTheme: 'מעבר בין קלף בהיר למצב כהה',
+          toggleThemeDetail: 'מחליף בין עיצוב קלף בהיר לתצוגה כהה',
+        },
         reading: {
-          title: 'פקדי קריאה ותצוגה',
-          subtitle: 'בחינה עצמית ושיפור בהירות הניקוד והטעמים',
+          title: 'עזרי קריאה וסימניות',
+          subtitle: 'בחינה עצמית, גודל כתב, הצמדת פסוקים ומועדפים',
           veilStudy: 'טשטוש עמודת הלימוד',
           veilStudyDetail: 'מטשטש ניקוד בתיקון דו-עמודי לבחינה מול ספר התורה',
           tropeColors: 'הפעלה/כיבוי צבעי טעמים',
@@ -691,6 +751,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           highContrastNikudDetail: 'מפריד צבעונית בין ניקוד, דגש וטעמים',
           scaleText: 'הגדלה / הקטנה של גודל הכתב',
           scaleTextDetail: 'מתאים אוטומטית גודל גופן וגובה שורה',
+          resetTextSize: 'איפוס גודל כתב (100%)',
         },
         bookmarks: {
           title: 'סימניות, מועדפים ועזרה',
@@ -705,6 +766,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       quick: {
         nextPrev: 'פסוק הבא / קודם',
         scrollPage: 'גלילת עמוד חלקה',
+        layoutScript: 'תיקון / מיקוד · כתב',
+        practiceModes: 'מלא / טעמים / ניקוד / ס״ת',
         playStop: 'נגן / עצור שמע',
         loopTempo: 'חזרה / קצב',
         readingToggles: 'טשטוש / ניקוד+ / צבעים',
@@ -978,9 +1041,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           speedUpDetail: 'Máximo 1.4× para lectura fluida',
           stopClose: 'Detener audio / cerrar ventana',
         },
+        tikkunView: {
+          title: 'Vista Tikun y Escritura',
+          subtitle: 'Cambia entre vista doble/enfoque, caligrafías, modos y columnas',
+          toggleLayout: 'Alternar vista Doble Tikun / Enfoque',
+          toggleLayoutDetail: 'Cambia entre Tikun de dos columnas y enfoque por versículo',
+          cycleScript: 'Cambiar escritura hebrea',
+          cycleScriptDetail: 'Ashkenaz, Arizal, Sefardí, Yemenita, Vilna, Rashi y más (Shift+F atrás)',
+          practiceModes: 'Cambiar modo de práctica',
+          practiceModesDetail: '1 Completo · 2 Solo Te\'amim · 3 Solo Vocales · 4 Sefer Torá',
+          swapColumns: 'Intercambiar columnas del Tikun',
+          swapColumnsDetail: 'Invierte izquierda ↔ derecha las columnas de estudio y rollo',
+          toggleBoxes: 'Ocultar / mostrar marcos de versículos',
+          toggleBoxesDetail: 'Quita o muestra los bordes en la vista Tikun',
+          infiniteScroll: 'Alternar desplazamiento infinito',
+          infiniteScrollDetail: 'Carga automáticamente el siguiente capítulo al leer',
+          toggleTheme: 'Alternar tema Pergamino / Oscuro',
+          toggleThemeDetail: 'Cambia entre pergamino claro y modo oscuro',
+        },
         reading: {
-          title: 'Controles de Lectura',
-          subtitle: 'Autoevaluación y claridad visual del texto hebreo',
+          title: 'Ayudas de Lectura y Marcadores',
+          subtitle: 'Autoevaluación, tamaño de letra, marcadores y ventanas',
           veilStudy: 'Velar columna de estudio',
           veilStudyDetail: 'Difumina las vocales en modo Tikun para probar tu lectura del rollo',
           tropeColors: 'Alternar colores de te\'amim',
@@ -989,6 +1070,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           highContrastNikudDetail: 'Separa vocales, daguesh y te\'amim con máximo contraste',
           scaleText: 'Aumentar / reducir tamaño de letra',
           scaleTextDetail: 'Ajusta dinámicamente el tamaño y el interlineado hebreo',
+          resetTextSize: 'Restablecer tamaño de letra (100%)',
         },
         bookmarks: {
           title: 'Marcadores y Ventanas Rápidas',
@@ -1003,6 +1085,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       quick: {
         nextPrev: 'Versículo sig. / ant.',
         scrollPage: 'Desplazar página',
+        layoutScript: 'Doble / Enfoque · Escritura',
+        practiceModes: 'Completo / Te\'amim / Vocales / Rollo',
         playStop: 'Reproducir / Detener',
         loopTempo: 'Bucle / Velocidad',
         readingToggles: 'Velo / Nikud+ / Colores',
@@ -1276,9 +1360,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           speedUpDetail: 'Максимум 1.4× для беглого чтения',
           stopClose: 'Остановить звук / закрыть окно',
         },
+        tikkunView: {
+          title: 'Вид Тикуна и почерк',
+          subtitle: 'Мгновенное переключение раскладки, шрифта, режимов и колонок',
+          toggleLayout: 'Двойной Тикун / Фокус на стихе',
+          toggleLayoutDetail: 'Переключает двухколоночный Тикун и режим одного стиха',
+          cycleScript: 'Сменить почерк иврита',
+          cycleScriptDetail: 'Ашкеназ, Аризаль, Сефардский, Йеменский, Вильна, Раши (Shift+F назад)',
+          practiceModes: 'Переключить режим практики',
+          practiceModesDetail: '1 Полный · 2 Таамим · 3 Огласовки · 4 Свиток Торы',
+          swapColumns: 'Поменять колонки Тикуна местами',
+          swapColumnsDetail: 'Меняет левую и правую колонки (Учебная ↔ Свиток)',
+          toggleBoxes: 'Скрыть / показать рамки стихов',
+          toggleBoxesDetail: 'Убирает или возвращает границы стихов в Тикуне',
+          infiniteScroll: 'Бесконечная прокрутка',
+          infiniteScrollDetail: 'Автоматически подгружает следующую главу Торы',
+          toggleTheme: 'Светлая (Пергамент) / Тёмная тема',
+          toggleThemeDetail: 'Переключает дневную и ночную цветовую схему',
+        },
         reading: {
-          title: 'Настройки чтения',
-          subtitle: 'Самопроверка и визуальная чёткость огласовок',
+          title: 'Чтение и закладки',
+          subtitle: 'Самопроверка, масштаб шрифта, закладки и избранное',
           veilStudy: 'Скрыть огласовки (вуаль)',
           veilStudyDetail: 'Размывает учебную колонку Тикуна для проверки по свитку',
           tropeColors: 'Цвета таамим',
@@ -1287,6 +1389,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           highContrastNikudDetail: 'Чётко разделяет цветом гласные, дагеш и таамим',
           scaleText: 'Увеличить / уменьшить шрифт',
           scaleTextDetail: 'Динамически меняет размер текста и межстрочный интервал',
+          resetTextSize: 'Сбросить размер текста (100%)',
         },
         bookmarks: {
           title: 'Закладки и быстрые окна',
@@ -1301,6 +1404,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       quick: {
         nextPrev: 'След. / пред. стих',
         scrollPage: 'Плавная прокрутка',
+        layoutScript: 'Тикун / Фокус · Почерк',
+        practiceModes: 'Полный / Таамим / Никуд / Свиток',
         playStop: 'Играть / Стоп',
         loopTempo: 'Повтор / Темп',
         readingToggles: 'Вуаль / Никуд+ / Цвета',
@@ -1574,9 +1679,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           speedUpDetail: 'Maximum 1.4× pour une lecture fluide',
           stopClose: 'Arrêter l’audio / fermer la fenêtre',
         },
+        tikkunView: {
+          title: 'Vue Tikoun et Calligraphie',
+          subtitle: 'Basculez la vue, les polices hébraïques, les modes et les colonnes',
+          toggleLayout: 'Basculer Double Tikoun / Focus',
+          toggleLayoutDetail: 'Alterne entre les deux colonnes côte à côte et la vue verset unique',
+          cycleScript: 'Changer de calligraphie hébraïque',
+          cycleScriptDetail: 'Ashkénaze, Arizal, Séfarade, Yéménite, Vilna, Rachi… (Shift+F inverse)',
+          practiceModes: 'Changer de mode de pratique',
+          practiceModesDetail: '1 Complet · 2 Téamim · 3 Voyelles · 4 Sefer Torah',
+          swapColumns: 'Inverser les colonnes du Tikoun',
+          swapColumnsDetail: 'Permute gauche ↔ droite Étude et Sefer Torah',
+          toggleBoxes: 'Afficher / masquer les cadres',
+          toggleBoxesDetail: 'Masque ou affiche les bordures autour des versets',
+          infiniteScroll: 'Basculer le défilement infini',
+          infiniteScrollDetail: 'Charge automatiquement le chapitre suivant en lisant',
+          toggleTheme: 'Basculer thème Parchemin / Sombre',
+          toggleThemeDetail: 'Alterne entre mode parchemin clair et mode sombre',
+        },
         reading: {
-          title: 'Contrôles de Lecture',
-          subtitle: 'Auto-évaluation et clarté visuelle de l’hébreu',
+          title: 'Aides de Lecture et Signets',
+          subtitle: 'Auto-évaluation, taille du texte, signets et favoris',
           veilStudy: 'Voiler la colonne d’étude',
           veilStudyDetail: 'Floute les voyelles en mode Tikoun pour lire depuis le Sefer Torah',
           tropeColors: 'Couleurs des téamim',
@@ -1585,6 +1708,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
           highContrastNikudDetail: 'Sépare nettement voyelles, daguesh et téamim par couleur',
           scaleText: 'Agrandir / réduire la police hébraïque',
           scaleTextDetail: 'Ajuste dynamiquement la taille et l’interligne',
+          resetTextSize: 'Réinitialiser la taille du texte (100%)',
         },
         bookmarks: {
           title: 'Signets et Fenêtres Rapides',
@@ -1599,6 +1723,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       quick: {
         nextPrev: 'Verset suiv. / préc.',
         scrollPage: 'Défilement fluide',
+        layoutScript: 'Double / Focus · Police',
+        practiceModes: 'Complet / Téamim / Voyelles / Rouleau',
         playStop: 'Lire / Arrêter',
         loopTempo: 'Boucle / Tempo',
         readingToggles: 'Voile / Nikoud+ / Couleurs',
