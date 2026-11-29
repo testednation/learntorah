@@ -15,6 +15,7 @@ import {
   Contrast,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   GraduationCap,
   HelpCircle,
   Infinity as InfinityIcon,
@@ -54,6 +55,7 @@ import {
 } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
 import { HolidayReadingEntry } from '../utils/holidayReadings';
+import { ProgressCsvReportType } from '../utils/progressCsvExporter';
 import { JewishCalendarStrip } from './JewishCalendarStrip';
 import {
   extractBegedkefetLetters,
@@ -119,6 +121,7 @@ interface PracticeStudioProps {
   isOnline: boolean;
   externalOverlayOpen?: boolean;
   onOpenShortcuts: () => void;
+  onOpenCsvExport?: (reportType?: ProgressCsvReportType) => void;
   onOpenFavoritesDrawer?: (tab: 'favorites' | 'pins') => void;
   onSelectReading: (readingId: string) => void;
   onOpenBuiltInTorah: (reading: TorahReading) => void;
@@ -198,6 +201,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   isOnline,
   externalOverlayOpen = false,
   onOpenShortcuts,
+  onOpenCsvExport,
   onOpenFavoritesDrawer,
   onSelectReading,
   onOpenBuiltInTorah,
@@ -1494,6 +1498,21 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             );
           })}
         </div>
+        {onOpenCsvExport && (
+          <div className="mt-3 flex items-center justify-between border-t border-[#E4DCCB] pt-2.5 dark:border-[#332E27]">
+            <span className="font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+              {Object.keys(progress).length} tracked · {streakDays}d streak
+            </span>
+            <button
+              type="button"
+              onClick={() => onOpenCsvExport('verse-progress')}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#166534] transition-colors hover:bg-[#166534]/10 dark:text-[#86EFAC] dark:hover:bg-[#4ADE80]/15"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Inline Settings Section — Numbered Collapsible Groups for Calm Beginner Navigation */}

@@ -3,6 +3,7 @@ import {
   AutosaveState,
   FavoriteItem,
   PinnedVerse,
+  PracticeLogEntry,
   PracticeSession,
   TorahReading,
   VerseProgress,
@@ -16,6 +17,8 @@ const ACTIVITY_DAYS_KEY = 'tikun_korim_activity_days_v1';
 const FAVORITES_KEY = 'tikun_korim_favorites_v1';
 const PINNED_VERSES_KEY = 'tikun_korim_pinned_verses_v1';
 const AUTOSAVE_KEY = 'tikun_korim_autosave_v1';
+const HISTORY_LOG_KEY = 'tikun_korim_history_log_v1';
+const MAX_HISTORY_ENTRIES = 5000;
 
 const DB_NAME = 'tikun_korim_offline_db';
 const DB_VERSION = 1;
@@ -246,6 +249,52 @@ export function recordPracticeActivityToday(): string[] {
   return list;
 }
 
+export function loadPracticeHistory(): PracticeLogEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PracticeLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePracticeHistory(entries: PracticeLogEntry[]): void {
+  try {
+    const trimmed =
+      entries.length > MAX_HISTORY_ENTRIES
+        ? entries.slice(entries.length - MAX_HISTORY_ENTRIES)
+        : entries;
+    localStorage.setItem(HISTORY_LOG_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage quota error
+  }
+}
+
+export function appendPracticeHistory(
+  draft: Omit<PracticeLogEntry, 'id' | 'timestamp' | 'date'> & { timestamp?: string }
+): PracticeLogEntry[] {
+  const now = draft.timestamp ? new Date(draft.timestamp) : new Date();
+  const timestamp = now.toISOString();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+  const entry: PracticeLogEntry = {
+    ...draft,
+    id: `log-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp,
+    date,
+  };
+  const next = [...loadPracticeHistory(), entry];
+  const trimmed =
+    next.length > MAX_HISTORY_ENTRIES
+      ? next.slice(next.length - MAX_HISTORY_ENTRIES)
+      : next;
+  savePracticeHistory(trimmed);
+  return trimmed;
+}
+
 export function calculateStreak(days: string[]): number {
   if (days.length === 0) return 0;
   const set = new Set(days);
@@ -365,6 +414,7 @@ export interface BackupPayload {
   activityDays: string[];
   favorites?: FavoriteItem[];
   pinnedVerses?: PinnedVerse[];
+  practiceHistory?: PracticeLogEntry[];
 }
 
 export function createBackupPayload(): BackupPayload {
@@ -377,6 +427,7 @@ export function createBackupPayload(): BackupPayload {
     activityDays: loadActivityDays(),
     favorites: loadFavorites(),
     pinnedVerses: loadPinnedVerses(),
+    practiceHistory: loadPracticeHistory(),
   };
 }
 
@@ -386,6 +437,7 @@ export function restoreBackupPayload(payload: BackupPayload): void {
   if (Array.isArray(payload.sessions)) saveSessions(payload.sessions);
   if (Array.isArray(payload.favorites)) saveFavorites(payload.favorites);
   if (Array.isArray(payload.pinnedVerses)) savePinnedVerses(payload.pinnedVerses);
+  if (Array.isArray(payload.practiceHistory)) savePracticeHistory(payload.practiceHistory);
   if (Array.isArray(payload.activityDays)) {
     try {
       localStorage.setItem(ACTIVITY_DAYS_KEY, JSON.stringify(payload.activityDays));

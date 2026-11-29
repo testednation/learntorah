@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Copy,
   Download,
+  FileSpreadsheet,
   Play,
   Plus,
   Trash2,
@@ -16,6 +17,7 @@ import {
   VerseProgress,
   VocalRegister,
 } from '../types/torah';
+import { ProgressCsvReportType } from '../utils/progressCsvExporter';
 import { BackupPayload, createBackupPayload } from '../utils/storage';
 
 interface SessionsViewProps {
@@ -27,6 +29,7 @@ interface SessionsViewProps {
   onCreateSession: (session: Omit<PracticeSession, 'id' | 'createdAt' | 'lastUsedAt'>) => void;
   onDeleteSession: (sessionId: string) => void;
   onImportBackup: (payload: BackupPayload) => void;
+  onOpenCsvExport: (reportType?: ProgressCsvReportType) => void;
 }
 
 export const SessionsView: React.FC<SessionsViewProps> = ({
@@ -38,6 +41,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
   onCreateSession,
   onDeleteSession,
   onImportBackup,
+  onOpenCsvExport,
 }) => {
   const { t } = useI18n();
   const [name, setName] = useState('');
@@ -158,6 +162,14 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => onOpenCsvExport('verse-progress')}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#166534] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#14532D] whitespace-nowrap dark:bg-[#4ADE80] dark:text-[#141311] dark:hover:bg-[#86EFAC]"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export Progress CSV</span>
+            </button>
+            <button
+              type="button"
               onClick={handleExportBackup}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
             >
@@ -206,6 +218,41 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Quick CSV Learning Reports Bar */}
+        <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] px-4 py-3 sm:flex-row sm:items-center dark:border-[#332E27] dark:bg-[#1E1C19]">
+          <div className="flex items-center gap-2.5">
+            <FileSpreadsheet
+              className="h-4 w-4 shrink-0 text-[#166534] dark:text-[#4ADE80]"
+              aria-hidden="true"
+            />
+            <div className="text-xs text-[#696054] dark:text-[#A69C8E]">
+              <span className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                CSV Learning Reports:
+              </span>{' '}
+              Track mastery, Parsha completion, and daily study history in Excel or Google Sheets.
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'verse-progress' as const, label: 'Verse Mastery' },
+                { id: 'reading-summary' as const, label: 'Parsha Summary' },
+                { id: 'learning-history' as const, label: 'History Log' },
+                { id: 'daily-activity' as const, label: 'Daily Activity' },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => onOpenCsvExport(btn.id)}
+                className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-[11px] font-medium text-[#1C1917] transition-colors hover:border-[#166534]/50 hover:text-[#166534] whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:border-[#4ADE80]/50 dark:hover:text-[#86EFAC]"
+              >
+                {btn.label} (.csv)
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 

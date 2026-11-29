@@ -93,6 +93,24 @@ export interface VerseProgress {
   lastPracticedAt: string;
 }
 
+export type PracticeEventType = 'playback' | 'mastery_change' | 'session_launch';
+
+export interface PracticeLogEntry {
+  id: string;
+  timestamp: string; // ISO-8601 timestamp
+  date: string; // Local civil YYYY-MM-DD
+  eventType: PracticeEventType;
+  readingId: string;
+  readingTitle?: string;
+  chapter?: number;
+  verse?: number;
+  status?: MasteryStatus;
+  sessionName?: string;
+  tempo?: number;
+  practiceMode?: PracticeMode;
+  notes?: string;
+}
+
 export interface PracticeSession {
   id: string;
   name: string;

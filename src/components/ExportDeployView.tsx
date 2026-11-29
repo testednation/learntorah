@@ -5,6 +5,7 @@ import {
   Copy,
   ExternalLink,
   FileCode2,
+  FileSpreadsheet,
   FolderArchive,
   Globe,
   Loader2,
@@ -14,6 +15,7 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { AppSettings, ScrollFont, TorahReading } from '../types/torah';
 import { SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
+import { ProgressCsvReportType } from '../utils/progressCsvExporter';
 import {
   exportDeployableSiteZip,
   exportOfflineSingleHtml,
@@ -29,12 +31,20 @@ import { ContactFeedbackForm, FEEDBACK_EMAIL } from './ContactFeedbackForm';
 interface ExportDeployViewProps {
   activeReading: TorahReading;
   settings: AppSettings;
+  progressCount: number;
+  masteredCount: number;
+  streakDays: number;
+  onOpenCsvExport: (reportType?: ProgressCsvReportType) => void;
   onTriggerWholeTorahPdf: (bundle: LoadedTorahExportBundle, options: TorahExportOptions) => void;
 }
 
 export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
   activeReading,
   settings,
+  progressCount,
+  masteredCount,
+  streakDays,
+  onOpenCsvExport,
   onTriggerWholeTorahPdf,
 }) => {
   const { t } = useI18n();
@@ -431,6 +441,41 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
               <span>Download Deployable Site (.zip)</span>
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* Practice Progress CSV Reports Section */}
+      <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 dark:border-[#332E27] dark:bg-[#1E1C19]">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#166534]/12 text-[#166534] dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]">
+              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                Practice Progress Reports (CSV)
+              </h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+                Export your verse mastery, Parsha completion summaries, chronological learning history, and daily practice streak as UTF-8 CSV files for Excel, Google Sheets, or Apple Numbers.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                <span>{progressCount} verses tracked</span>
+                <span aria-hidden="true">·</span>
+                <span>{masteredCount} mastered</span>
+                <span aria-hidden="true">·</span>
+                <span>{streakDays}d current streak</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenCsvExport('verse-progress')}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#166534] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#14532D] dark:bg-[#4ADE80] dark:text-[#141311] dark:hover:bg-[#86EFAC]"
+          >
+            <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+            <span>Configure &amp; Export CSV</span>
+          </button>
         </div>
       </section>
 

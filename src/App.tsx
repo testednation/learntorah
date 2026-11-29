@@ -14,6 +14,7 @@ import { PracticeStudio } from './components/PracticeStudio';
 import { PrintModal } from './components/PrintModal';
 import { PrintTikkunSheet } from './components/PrintTikkunSheet';
 import { PrintWholeTorahSheet } from './components/PrintWholeTorahSheet';
+import { ProgressCsvExportModal } from './components/ProgressCsvExportModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SessionsView } from './components/SessionsView';
 import { TikkunGeneratorView } from './components/TikkunGeneratorView';
@@ -29,6 +30,7 @@ import {
   FavoriteItem,
   MasteryStatus,
   PinnedVerse,
+  PracticeLogEntry,
   PracticeSession,
   PrintConfig,
   TorahReading,
@@ -40,6 +42,11 @@ import {
 } from './utils/currentParsha';
 import { HolidayReadingEntry, loadHolidayTorahReading } from './utils/holidayReadings';
 import {
+  parseVerseKey,
+  ProgressCsvReportType,
+} from './utils/progressCsvExporter';
+import {
+  appendPracticeHistory,
   BackupPayload,
   calculateStreak,
   deleteCachedReading,
@@ -48,6 +55,7 @@ import {
   loadAutosaveState,
   loadFavorites,
   loadPinnedVerses,
+  loadPracticeHistory,
   loadProgress,
   loadSessions,
   loadSettings,
@@ -93,6 +101,9 @@ export default function App() {
   );
 
   const [progress, setProgress] = useState<Record<string, VerseProgress>>(() => loadProgress());
+  const [practiceHistory, setPracticeHistory] = useState<PracticeLogEntry[]>(() =>
+    loadPracticeHistory()
+  );
   const [sessions, setSessions] = useState<PracticeSession[]>(() => loadSessions());
   const [favorites, setFavorites] = useState<FavoriteItem[]>(() => loadFavorites());
   const [pinnedVerses, setPinnedVerses] = useState<PinnedVerse[]>(() => loadPinnedVerses());
@@ -112,6 +123,9 @@ export default function App() {
   const wasAutoCurrentParshaRef = useRef(false);
 
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showCsvExportModal, setShowCsvExportModal] = useState(false);
+  const [csvExportInitialType, setCsvExportInitialType] =
+    useState<ProgressCsvReportType>('verse-progress');
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showFavoritesDrawer, setShowFavoritesDrawer] = useState(false);
@@ -296,7 +310,13 @@ export default function App() {
 
       const isQuestionMark =
         e.key === '?' || (e.shiftKey && (e.code === 'Slash' || e.key === '/'));
-      if (isQuestionMark && !showPrintModal && !showFeedbackModal && !showFavoritesDrawer) {
+      if (
+        isQuestionMark &&
+        !showPrintModal &&
+        !showCsvExportModal &&
+        !showFeedbackModal &&
+        !showFavoritesDrawer
+      ) {
         e.preventDefault();
         setShowShortcutsModal((prev) => !prev);
         return;
@@ -312,6 +332,7 @@ export default function App() {
         (e.key === 'b' || e.key === 'B') &&
         !isInteractiveTarget &&
         !showPrintModal &&
+        !showCsvExportModal &&
         !showFeedbackModal &&
         !showShortcutsModal
       ) {
@@ -321,6 +342,11 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
+        if (showCsvExportModal) {
+          e.preventDefault();
+          setShowCsvExportModal(false);
+          return;
+        }
         if (showShortcutsModal) {
           e.preventDefault();
           setShowShortcutsModal(false);
@@ -345,7 +371,13 @@ export default function App() {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [showPrintModal, showFeedbackModal, showShortcutsModal, showFavoritesDrawer]);
+  }, [
+    showPrintModal,
+    showCsvExportModal,
+    showFeedbackModal,
+    showShortcutsModal,
+    showFavoritesDrawer,
+  ]);
 
   const allReadings = useMemo(() => {
     const seen = new Set<string>();
@@ -556,22 +588,43 @@ export default function App() {
 
   const handleRecordPractice = (verseKey: string) => {
     const now = new Date().toISOString();
+    const existing = progress[verseKey];
+    const nextStatus: MasteryStatus =
+      existing && existing.status !== 'not_started' ? existing.status : 'learning';
     setProgress((prev) => {
-      const existing = prev[verseKey];
-      const nextStatus: MasteryStatus =
-        existing && existing.status !== 'not_started' ? existing.status : 'learning';
+      const cur = prev[verseKey];
+      const status: MasteryStatus =
+        cur && cur.status !== 'not_started' ? cur.status : 'learning';
       const next: Record<string, VerseProgress> = {
         ...prev,
         [verseKey]: {
           key: verseKey,
-          status: nextStatus,
-          practiceCount: (existing?.practiceCount ?? 0) + 1,
+          status,
+          practiceCount: (cur?.practiceCount ?? 0) + 1,
           lastPracticedAt: now,
         },
       };
       saveProgress(next);
       return next;
     });
+    const parsed = parseVerseKey(verseKey);
+    if (parsed) {
+      const readingMatch = allReadings.find((r) => r.id === parsed.readingId);
+      setPracticeHistory(
+        appendPracticeHistory({
+          timestamp: now,
+          eventType: 'playback',
+          readingId: parsed.readingId,
+          readingTitle: readingMatch?.title,
+          chapter: parsed.chapter,
+          verse: parsed.verse,
+          status: nextStatus,
+          sessionName: activeSessionName ?? undefined,
+          tempo: settings.tempo,
+          practiceMode: settings.practiceMode,
+        })
+      );
+    }
     const updatedDays = recordPracticeActivityToday();
     setActivityDays(updatedDays);
   };
@@ -592,6 +645,23 @@ export default function App() {
       saveProgress(next);
       return next;
     });
+    const parsed = parseVerseKey(verseKey);
+    if (parsed) {
+      const readingMatch = allReadings.find((r) => r.id === parsed.readingId);
+      setPracticeHistory(
+        appendPracticeHistory({
+          timestamp: now,
+          eventType: 'mastery_change',
+          readingId: parsed.readingId,
+          readingTitle: readingMatch?.title,
+          chapter: parsed.chapter,
+          verse: parsed.verse,
+          status,
+          sessionName: activeSessionName ?? undefined,
+          practiceMode: settings.practiceMode,
+        })
+      );
+    }
     if (status !== 'not_started') {
       const updatedDays = recordPracticeActivityToday();
       setActivityDays(updatedDays);
@@ -659,6 +729,22 @@ export default function App() {
       return next;
     });
 
+    const startVerse = target.verses[Math.max(0, Math.min(session.startIndex, target.verses.length - 1))];
+    setPracticeHistory(
+      appendPracticeHistory({
+        eventType: 'session_launch',
+        readingId: target.id,
+        readingTitle: target.title,
+        chapter: startVerse?.chapter,
+        verse: startVerse?.verse,
+        sessionName: session.name,
+        tempo: session.tempo,
+        practiceMode: session.practiceMode,
+        notes: session.notes || undefined,
+      })
+    );
+    setActivityDays(recordPracticeActivityToday());
+
     setActiveView('practice');
   };
 
@@ -684,10 +770,16 @@ export default function App() {
     restoreBackupPayload(payload);
     setSettings(loadSettings());
     setProgress(loadProgress());
+    setPracticeHistory(loadPracticeHistory());
     setSessions(loadSessions());
     setFavorites(loadFavorites());
     setPinnedVerses(loadPinnedVerses());
     setActivityDays(loadActivityDays());
+  };
+
+  const handleOpenCsvExport = (reportType: ProgressCsvReportType = 'verse-progress') => {
+    setCsvExportInitialType(reportType);
+    setShowCsvExportModal(true);
   };
 
   const handleSaveGeneratedAndPractice = async (
@@ -880,9 +972,14 @@ export default function App() {
               streakDays={streakDays}
               isOnline={isOnline}
               externalOverlayOpen={
-                showShortcutsModal || showFavoritesDrawer || showFeedbackModal || showPrintModal
+                showShortcutsModal ||
+                showFavoritesDrawer ||
+                showFeedbackModal ||
+                showPrintModal ||
+                showCsvExportModal
               }
               onOpenShortcuts={() => setShowShortcutsModal(true)}
+              onOpenCsvExport={handleOpenCsvExport}
               onOpenFavoritesDrawer={(tab) => {
                 setFavoritesDrawerTab(tab);
                 setShowFavoritesDrawer(true);
@@ -956,6 +1053,7 @@ export default function App() {
               onCreateSession={handleCreateSession}
               onDeleteSession={handleDeleteSession}
               onImportBackup={handleImportBackup}
+              onOpenCsvExport={handleOpenCsvExport}
             />
           )}
 
@@ -963,6 +1061,12 @@ export default function App() {
             <ExportDeployView
               activeReading={activeReading}
               settings={settings}
+              progressCount={Object.keys(progress).length}
+              masteredCount={
+                Object.values(progress).filter((p) => p.status === 'mastered').length
+              }
+              streakDays={streakDays}
+              onOpenCsvExport={handleOpenCsvExport}
               onTriggerWholeTorahPdf={handleTriggerWholeTorahPdf}
             />
           )}
@@ -1059,6 +1163,23 @@ export default function App() {
         <KeyboardShortcutsModal
           isOpen={showShortcutsModal}
           onClose={() => setShowShortcutsModal(false)}
+        />
+
+        <ProgressCsvExportModal
+          key={csvExportInitialType}
+          isOpen={showCsvExportModal}
+          initialReportType={csvExportInitialType}
+          dataset={{
+            readings: allReadings,
+            progress,
+            practiceHistory,
+            activityDays,
+            streakDays,
+            sessions,
+            favorites,
+            pinnedVerses,
+          }}
+          onClose={() => setShowCsvExportModal(false)}
         />
       </div>
 
