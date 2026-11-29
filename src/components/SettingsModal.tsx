@@ -115,6 +115,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })}
             </div>
+
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4DCCB] pt-3 dark:border-[#332E27]">
+              <div>
+                <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                  Parsha &amp; Yom Tov Calendar Schedule
+                </div>
+                <div className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                  Controls 1-day vs. 2-day Yom Tov and weekly parsha alignment
+                </div>
+              </div>
+              <div className="inline-flex rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ israelSchedule: false })}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    !settings.israelSchedule
+                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
+                  }`}
+                >
+                  Diaspora (חו״ל)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ israelSchedule: true })}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    settings.israelSchedule
+                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
+                  }`}
+                >
+                  Israel (א״י)
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Quick Beginner Presets */}

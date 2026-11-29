@@ -29,9 +29,19 @@ export interface StoredRecording {
   createdAt: string;
 }
 
+function detectDefaultIsraelSchedule(): boolean {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return tz === 'Asia/Jerusalem' || tz === 'Asia/Tel_Aviv';
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   language: 'en',
+  israelSchedule: detectDefaultIsraelSchedule(),
   synagogueOfflineMode: false,
   layoutMode: 'tikkun',
   practiceMode: 'full',

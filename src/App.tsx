@@ -38,6 +38,7 @@ import {
   getCurrentWeeklyParshaInfo,
   loadCurrentWeeklyParshaReading,
 } from './utils/currentParsha';
+import { HolidayReadingEntry, loadHolidayTorahReading } from './utils/holidayReadings';
 import {
   BackupPayload,
   calculateStreak,
@@ -65,10 +66,32 @@ import { resolveBuiltInTorahId, warmupWholeTorahCache } from './utils/wholeTorah
 
 export default function App() {
   const isOnline = useOnlineStatus();
-  const currentParsha = useMemo(() => getCurrentWeeklyParshaInfo(), []);
 
   const [activeView, setActiveView] = useState<AppView>('practice');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [calendarTick, setCalendarTick] = useState(0);
+
+  // Keep Hebrew calendar, current Parsha, and Yom Tov readings fresh across midnight/Shabbat
+  useEffect(() => {
+    const refresh = () => setCalendarTick((n) => n + 1);
+    const interval = window.setInterval(refresh, 5 * 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  const currentParsha = useMemo(
+    () => getCurrentWeeklyParshaInfo(new Date(), settings.israelSchedule),
+    [settings.israelSchedule, calendarTick]
+  );
+
   const [progress, setProgress] = useState<Record<string, VerseProgress>>(() => loadProgress());
   const [sessions, setSessions] = useState<PracticeSession[]>(() => loadSessions());
   const [favorites, setFavorites] = useState<FavoriteItem[]>(() => loadFavorites());
@@ -86,6 +109,7 @@ export default function App() {
     () => loadAutosaveState()?.savedAt ?? null
   );
   const hasBootedRef = useRef(false);
+  const wasAutoCurrentParshaRef = useRef(false);
 
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -117,7 +141,7 @@ export default function App() {
     endIndex: Math.max(0, PRELOADED_READINGS[0].verses.length - 1),
   });
 
-  // Boot sequence: load cached readings, restore autosave OR default to Current Weekly Parsha
+  // Boot sequence: load cached readings, restore user's autosave OR auto-advance to Current Weekly Parsha / Chag Shabbat
   useEffect(() => {
     let cancelled = false;
 
@@ -126,10 +150,20 @@ export default function App() {
       if (cancelled) return;
       setCachedReadings(stored);
 
+      const initialSettings = loadSettings();
+      const bootParsha = getCurrentWeeklyParshaInfo(new Date(), initialSettings.israelSchedule);
       const autosaved = loadAutosaveState();
       const savedFavs = loadFavorites();
 
-      if (autosaved) {
+      const shouldAutoLoadCurrentWeek =
+        !autosaved ||
+        (autosaved.readingId === PRELOADED_READINGS[0].id &&
+          autosaved.verseIndex === 0 &&
+          !autosaved.activeSessionName) ||
+        (autosaved.wasAutoCurrentParsha === true &&
+          autosaved.readingId !== bootParsha.readingId);
+
+      if (autosaved && !shouldAutoLoadCurrentWeek) {
         let resolved: TorahReading | null =
           PRELOADED_READINGS.find((r) => r.id === autosaved.readingId) ??
           stored.find((r) => r.id === autosaved.readingId) ??
@@ -152,6 +186,7 @@ export default function App() {
         }
 
         if (resolved && !cancelled) {
+          wasAutoCurrentParshaRef.current = Boolean(autosaved.wasAutoCurrentParsha);
           setActiveReadingId(resolved.id);
           setActiveVerseIndex(
             Math.max(0, Math.min(autosaved.verseIndex, Math.max(0, resolved.verses.length - 1)))
@@ -168,10 +203,15 @@ export default function App() {
         }
       }
 
-      // Default first visit: jump straight to this week's Current Weekly Parsha offline!
+      // Default visit or new Shabbat week rollover: open this week's Current Weekly Parsha (or Chag Shabbat reading) offline!
       try {
-        const { reading } = await loadCurrentWeeklyParshaReading();
+        const reading =
+          bootParsha.thisShabbatIsChag && bootParsha.thisShabbatHoliday
+            ? await loadHolidayTorahReading(bootParsha.thisShabbatHoliday, 'primary')
+            : (await loadCurrentWeeklyParshaReading(new Date(), initialSettings.israelSchedule))
+                .reading;
         if (!cancelled) {
+          wasAutoCurrentParshaRef.current = true;
           setOpenedTorahReadings((prev) => [
             reading,
             ...prev.filter((r) => r.id !== reading.id),
@@ -208,6 +248,7 @@ export default function App() {
       activeSessionName,
       activeView,
       savedAt,
+      wasAutoCurrentParsha: wasAutoCurrentParshaRef.current,
     });
     setLastAutosavedAt(savedAt);
   }, [activeReadingId, activeVerseIndex, rangeLimit, activeSessionName, activeView]);
@@ -367,6 +408,7 @@ export default function App() {
   };
 
   const handleSelectReading = (readingId: string) => {
+    wasAutoCurrentParshaRef.current = readingId === currentParsha.readingId;
     setActiveReadingId(readingId);
     setActiveVerseIndex(0);
     setRangeLimit(null);
@@ -379,6 +421,7 @@ export default function App() {
   };
 
   const handleOpenBuiltInTorah = (reading: TorahReading) => {
+    wasAutoCurrentParshaRef.current = reading.id === currentParsha.readingId;
     setOpenedTorahReadings((prev) =>
       [reading, ...prev.filter((r) => r.id !== reading.id)].slice(0, 14)
     );
@@ -391,7 +434,23 @@ export default function App() {
 
   const handleJumpToCurrentParsha = async () => {
     try {
-      const { reading } = await loadCurrentWeeklyParshaReading();
+      const { reading } = await loadCurrentWeeklyParshaReading(
+        new Date(),
+        settings.israelSchedule
+      );
+      wasAutoCurrentParshaRef.current = true;
+      handleOpenBuiltInTorah(reading);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenHolidayReading = async (
+    entry: HolidayReadingEntry,
+    part: 'primary' | 'secondary' = 'primary'
+  ) => {
+    try {
+      const reading = await loadHolidayTorahReading(entry, part);
       handleOpenBuiltInTorah(reading);
     } catch {
       // ignore
@@ -837,6 +896,7 @@ export default function App() {
               onRemovePinVerse={handleRemovePinVerse}
               onJumpToPinnedVerse={(pin) => void handleJumpToPinnedVerse(pin)}
               onJumpToCurrentParsha={() => void handleJumpToCurrentParsha()}
+              onOpenHolidayReading={(entry, part) => void handleOpenHolidayReading(entry, part)}
               onSelectVerseIndex={setActiveVerseIndex}
               onClearRangeLimit={() => {
                 setRangeLimit(null);
@@ -879,6 +939,7 @@ export default function App() {
               onOpenFavorite={(fav) => void handleOpenFavorite(fav)}
               onToggleFavorite={handleToggleFavorite}
               onJumpToCurrentParsha={() => void handleJumpToCurrentParsha()}
+              onOpenHolidayReading={(entry, part) => void handleOpenHolidayReading(entry, part)}
               onSaveDownloadedReading={handleSaveDownloadedReading}
               onDeleteReading={handleDeleteReading}
               onUpdateSettings={handleUpdateSettings}

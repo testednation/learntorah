@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CloudDownload,
   FilePlus2,
+  Flame,
   Loader2,
   Search,
   Star,
@@ -22,6 +23,7 @@ import {
   VerseProgress,
 } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
+import { HolidayReadingEntry } from '../utils/holidayReadings';
 import { fetchReadingFromSefaria } from '../utils/sefaria';
 import {
   CHUMASH_BOOKS,
@@ -33,6 +35,7 @@ import {
   TOTAL_TORAH_CHAPTERS,
   TOTAL_TORAH_VERSES,
 } from '../utils/wholeTorah';
+import { HolidayReadingsBrowser } from './HolidayReadingsBrowser';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface LibraryViewProps {
@@ -48,6 +51,7 @@ interface LibraryViewProps {
   onOpenFavorite: (fav: FavoriteItem) => void;
   onToggleFavorite: (item: FavoriteItem) => void;
   onJumpToCurrentParsha: () => void;
+  onOpenHolidayReading?: (entry: HolidayReadingEntry, part?: 'primary' | 'secondary') => void;
   onSaveDownloadedReading: (reading: TorahReading) => Promise<void>;
   onDeleteReading: (readingId: string) => Promise<void>;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
@@ -62,7 +66,7 @@ const BOOK_FILTERS: Array<'All' | ParshaCatalogEntry['book']> = [
   'Devarim',
 ];
 
-type LibraryTab = 'parshiyot' | 'chapters' | 'favorites' | 'saved';
+type LibraryTab = 'parshiyot' | 'holidays' | 'chapters' | 'favorites' | 'saved';
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   readings,
@@ -77,6 +81,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenFavorite,
   onToggleFavorite,
   onJumpToCurrentParsha,
+  onOpenHolidayReading,
   onSaveDownloadedReading,
   onDeleteReading,
   onUpdateSettings,
@@ -265,8 +270,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] whitespace-nowrap dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
             >
               <Calendar className="h-4 w-4" aria-hidden="true" />
-              <span>This Week: {currentParsha.displayName.replace(/^Parashat\s+/, '')}</span>
+              <span>
+                This Week: {currentParsha.displayName.replace(/^Parashat\s+/, '')} (
+                {currentParsha.shabbatDateLabel})
+              </span>
             </button>
+
+            {(currentParsha.activeHoliday || currentParsha.upcomingHoliday) &&
+              onOpenHolidayReading && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenHolidayReading(
+                      (currentParsha.activeHoliday ?? currentParsha.upcomingHoliday)!,
+                      'primary'
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#9A6B26]/50 bg-[#9A6B26]/12 px-4 py-2 text-sm font-semibold text-[#854D0E] transition-colors hover:bg-[#9A6B26]/20 whitespace-nowrap dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
+                >
+                  <Flame className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {currentParsha.activeHoliday
+                      ? currentParsha.activeHoliday.shortTitle
+                      : `Upcoming: ${currentParsha.upcomingHoliday!.shortTitle}`}
+                  </span>
+                </button>
+              )}
 
             <button
               type="button"
@@ -297,6 +326,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {(
               [
                 { id: 'parshiyot' as LibraryTab, label: '54 Parshiyot & 7 Aliyot' },
+                { id: 'holidays' as LibraryTab, label: 'Holidays & Yom Tov' },
                 { id: 'chapters' as LibraryTab, label: '5 Books & 187 Chapters' },
                 { id: 'favorites' as LibraryTab, label: `Favorites (${favorites.length})` },
                 { id: 'saved' as LibraryTab, label: `Saved & Essentials (${readings.length})` },
@@ -357,6 +387,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#166534]/30 bg-[#166534]/8 px-4 py-3 text-xs text-[#166534] dark:border-[#4ADE80]/30 dark:bg-[#166534]/20 dark:text-[#86EFAC]">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{fetchSuccess}</span>
+          </div>
+        )}
+
+        {/* TAB: HOLIDAYS & YOM TOV READINGS (100% OFFLINE) */}
+        {activeTab === 'holidays' && (
+          <div className="mt-5">
+            <HolidayReadingsBrowser
+              currentParsha={currentParsha}
+              favorites={favorites}
+              onToggleFavorite={onToggleFavorite}
+              onOpenHoliday={(entry, part) => {
+                if (onOpenHolidayReading) {
+                  onOpenHolidayReading(entry, part);
+                }
+              }}
+            />
           </div>
         )}
 

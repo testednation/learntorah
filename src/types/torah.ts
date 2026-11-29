@@ -142,6 +142,7 @@ export interface AutosaveState {
   activeSessionName: string | null;
   activeView: AppView;
   savedAt: string;
+  wasAutoCurrentParsha?: boolean;
 }
 
 export type ScrollFont =
@@ -161,6 +162,7 @@ export type UiLanguage = 'en' | 'he' | 'es' | 'ru' | 'fr';
 export interface AppSettings {
   theme: 'light' | 'dark';
   language: UiLanguage;
+  israelSchedule: boolean;
   synagogueOfflineMode: boolean;
   layoutMode: LayoutMode;
   practiceMode: PracticeMode;

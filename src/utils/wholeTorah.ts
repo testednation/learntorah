@@ -307,6 +307,60 @@ export async function loadTorahReadingFromRef(
   };
 }
 
+/**
+ * Loads one or more Torah references (e.g. Vayechal: Exodus 32:11-14 & 34:1-10,
+ * or Simchat Torah: Deuteronomy 33:1-34:12 & Genesis 1:1-2:3) into a single offline reading.
+ */
+export async function loadTorahReadingFromRefs(
+  refs: string[],
+  options?: {
+    id?: string;
+    title?: string;
+    hebrewTitle?: string;
+    subtitle?: string;
+  }
+): Promise<TorahReading> {
+  if (refs.length === 1) {
+    return loadTorahReadingFromRef(refs[0], options);
+  }
+
+  const allVerses: TorahVerse[] = [];
+  let primaryBook: ChumashBookName = 'Bereshit';
+  let primaryHebrew = 'תּוֹרָה';
+
+  for (let i = 0; i < refs.length; i++) {
+    const parsed = parseTorahRef(refs[i]);
+    if (!parsed) continue;
+    const payload = await loadBookData(parsed.bookKey);
+    const extracted = extractVerses(payload, parsed);
+    if (i === 0) {
+      const meta = BOOK_META_BY_KEY[parsed.bookKey];
+      primaryBook = meta.book;
+      primaryHebrew = meta.hebrewName;
+    }
+    allVerses.push(...extracted);
+  }
+
+  if (allVerses.length === 0) {
+    throw new Error(`No verses found for "${refs.join(', ')}".`);
+  }
+
+  const joinedRef = refs.join('; ');
+  return {
+    id: options?.id || `torah-multi-${joinedRef.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    title: options?.title || joinedRef,
+    hebrewTitle: options?.hebrewTitle || primaryHebrew,
+    book: primaryBook,
+    subtitle:
+      options?.subtitle ||
+      `${joinedRef} · ${allVerses.length} verses · Built-in Complete Torah (Offline)`,
+    sefariaRef: joinedRef,
+    source: 'preloaded',
+    cachedAt: '2026-01-01T00:00:00.000Z',
+    verses: allVerses,
+  };
+}
+
 export async function loadTorahChapter(
   bookKey: ChumashBookKey,
   chapter: number
@@ -396,13 +450,34 @@ export async function resolveBuiltInTorahId(
     if (parsha) return loadParshaReading(parsha);
   }
 
-  // Format 5: Custom Torah ref (e.g., from Favorite or Quick Ref jump)
-  if (fallbackRef && parseTorahRef(fallbackRef)) {
-    return loadTorahReadingFromRef(fallbackRef, {
-      id: readingId,
-      title: fallbackTitle,
-      hebrewTitle: fallbackHebrewTitle,
-    });
+  // Format 4.5: Holiday / Yom Tov readings (torah-holiday-{id} or torah-holiday-{id}-secondary)
+  if (readingId.startsWith('torah-holiday-')) {
+    const { getHolidayCatalogEntryById, loadHolidayTorahReading } = await import(
+      './holidayReadings'
+    );
+    const isSecondary = readingId.endsWith('-secondary');
+    const baseId = readingId
+      .slice('torah-holiday-'.length)
+      .replace(/-secondary$/, '');
+    const entry = getHolidayCatalogEntryById(baseId);
+    if (entry) {
+      return loadHolidayTorahReading(entry, isSecondary ? 'secondary' : 'primary');
+    }
+  }
+
+  // Format 5: Custom Torah ref (e.g., from Favorite or Quick Ref jump, single or semicolon-separated)
+  if (fallbackRef) {
+    const parts = fallbackRef
+      .split(';')
+      .map((s) => s.trim())
+      .filter((s) => Boolean(parseTorahRef(s)));
+    if (parts.length > 0) {
+      return loadTorahReadingFromRefs(parts, {
+        id: readingId,
+        title: fallbackTitle,
+        hebrewTitle: fallbackHebrewTitle,
+      });
+    }
   }
 
   return null;

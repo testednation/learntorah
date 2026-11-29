@@ -73,7 +73,10 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
   onPrintGenerated,
 }) => {
   const { t } = useI18n();
-  const currentParsha = useMemo(() => getCurrentWeeklyParshaInfo(), []);
+  const currentParsha = useMemo(
+    () => getCurrentWeeklyParshaInfo(new Date(), settings.israelSchedule),
+    [settings.israelSchedule]
+  );
   const currentBookKey = useMemo(
     () => getBookMetaByName(currentParsha.primary.book).key,
     [currentParsha]

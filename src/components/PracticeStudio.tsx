@@ -53,6 +53,8 @@ import {
   VocalRegister,
 } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
+import { HolidayReadingEntry } from '../utils/holidayReadings';
+import { JewishCalendarStrip } from './JewishCalendarStrip';
 import {
   extractBegedkefetLetters,
   formatWordForMode,
@@ -127,6 +129,7 @@ interface PracticeStudioProps {
   onRemovePinVerse: (pinId: string) => void;
   onJumpToPinnedVerse: (pin: PinnedVerse) => void;
   onJumpToCurrentParsha: () => void;
+  onOpenHolidayReading: (entry: HolidayReadingEntry, part?: 'primary' | 'secondary') => void;
   onSelectVerseIndex: (idx: number) => void;
   onClearRangeLimit: () => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
@@ -205,6 +208,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   onRemovePinVerse,
   onJumpToPinnedVerse,
   onJumpToCurrentParsha,
+  onOpenHolidayReading,
   onSelectVerseIndex,
   onClearRangeLimit,
   onUpdateSettings,
@@ -222,6 +226,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [showSaveSessionModal, setShowSaveSessionModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
+  const [wholeTorahInitialTab, setWholeTorahInitialTab] = useState<
+    'parshiyot' | 'holidays' | 'chapters' | 'favorites'
+  >('parshiyot');
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
 
   // Infinite scroll & progressive rendering state
@@ -2164,6 +2171,21 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         />
       )}
 
+      {/* Live Jewish Calendar Strip: Current Hebrew Date, This Shabbat's Parsha & Current/Upcoming Yom Tov */}
+      <JewishCalendarStrip
+        currentParsha={currentParsha}
+        activeReadingId={activeReading.id}
+        onJumpToCurrentParsha={onJumpToCurrentParsha}
+        onOpenHolidayReading={onOpenHolidayReading}
+        onToggleIsraelSchedule={() =>
+          onUpdateSettings({ israelSchedule: !settings.israelSchedule })
+        }
+        onOpenHolidaysBrowser={() => {
+          setWholeTorahInitialTab('holidays');
+          setShowWholeTorahModal(true);
+        }}
+      />
+
       {/* Workspace Toolbar — Organized into 4 Numbered Beginner-Friendly Step Groups */}
       <div className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
@@ -2206,7 +2228,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShowWholeTorahModal(true)}
+                onClick={() => {
+                  setWholeTorahInitialTab('parshiyot');
+                  setShowWholeTorahModal(true);
+                }}
                 className="inline-flex items-center gap-1 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
               >
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2255,11 +2280,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <button
                   type="button"
                   onClick={onJumpToCurrentParsha}
-                  title={`Jump to this Shabbat's reading (${currentParsha.shabbatDateLabel})`}
+                  title={`Jump to ${currentParsha.displayName} (${currentParsha.shabbatDateLabel})`}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#9A6B26]/40 bg-[#9A6B26]/10 px-2 py-1.5 text-xs font-medium text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/40 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
                 >
                   <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t.studio.thisWeek}</span>
+                  <span>{currentParsha.displayName.replace(/^Parashat\s+/, '')}</span>
                 </button>
               )}
             </div>
@@ -4293,9 +4318,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       />
       <WholeTorahPickerModal
         isOpen={showWholeTorahModal}
+        initialBrowseMode={wholeTorahInitialTab}
         currentParsha={currentParsha}
         favorites={favorites}
         onSelectReading={onOpenBuiltInTorah}
+        onOpenHolidayReading={onOpenHolidayReading}
         onOpenFavorite={onOpenFavorite}
         onToggleFavorite={onToggleFavorite}
         onJumpToCurrentParsha={onJumpToCurrentParsha}

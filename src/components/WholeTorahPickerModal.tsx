@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Calendar, Loader2, Search, Star, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Calendar, Flame, Loader2, Search, Star, X } from 'lucide-react';
 import { PARSHA_CATALOG } from '../data/parshaCatalog';
 import { FavoriteItem, ParshaCatalogEntry, TorahReading } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
+import { HolidayReadingEntry, loadHolidayTorahReading } from '../utils/holidayReadings';
 import {
   CHUMASH_BOOKS,
   ChumashBookKey,
@@ -13,37 +14,48 @@ import {
   TOTAL_TORAH_CHAPTERS,
   TOTAL_TORAH_VERSES,
 } from '../utils/wholeTorah';
+import { HolidayReadingsBrowser } from './HolidayReadingsBrowser';
 
 interface WholeTorahPickerModalProps {
   isOpen: boolean;
+  initialBrowseMode?: BrowseMode;
   currentParsha: CurrentWeeklyParshaInfo;
   favorites: FavoriteItem[];
   onSelectReading: (reading: TorahReading) => void;
+  onOpenHolidayReading?: (entry: HolidayReadingEntry, part?: 'primary' | 'secondary') => void;
   onOpenFavorite: (fav: FavoriteItem) => void;
   onToggleFavorite: (item: FavoriteItem) => void;
   onJumpToCurrentParsha: () => void;
   onClose: () => void;
 }
 
-type BrowseMode = 'parshiyot' | 'chapters' | 'favorites';
+type BrowseMode = 'parshiyot' | 'holidays' | 'chapters' | 'favorites';
 
 export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
   isOpen,
+  initialBrowseMode = 'parshiyot',
   currentParsha,
   favorites,
   onSelectReading,
+  onOpenHolidayReading,
   onOpenFavorite,
   onToggleFavorite,
   onJumpToCurrentParsha,
   onClose,
 }) => {
-  const [browseMode, setBrowseMode] = useState<BrowseMode>('parshiyot');
+  const [browseMode, setBrowseMode] = useState<BrowseMode>(initialBrowseMode);
   const [selectedBook, setSelectedBook] = useState<'All' | ParshaCatalogEntry['book']>('All');
   const [chapterBookKey, setChapterBookKey] = useState<ChumashBookKey>('bereshit');
   const [searchQuery, setSearchQuery] = useState('');
   const [quickRef, setQuickRef] = useState('');
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setBrowseMode(initialBrowseMode);
+    }
+  }, [isOpen, initialBrowseMode]);
 
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.readingId)), [favorites]);
 
@@ -178,6 +190,18 @@ export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setBrowseMode('holidays')}
+              className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                browseMode === 'holidays'
+                  ? 'bg-[#FFFFFF] text-[#854D0E] shadow-xs dark:bg-[#26231F] dark:text-[#FCD34D]'
+                  : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
+              }`}
+            >
+              <Flame className="h-3 w-3" aria-hidden="true" />
+              <span>Holidays &amp; Yom Tov</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setBrowseMode('chapters')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 browseMode === 'chapters'
@@ -233,6 +257,24 @@ export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          {browseMode === 'holidays' && (
+            <HolidayReadingsBrowser
+              currentParsha={currentParsha}
+              favorites={favorites}
+              onToggleFavorite={onToggleFavorite}
+              onOpenHoliday={async (entry, part) => {
+                if (onOpenHolidayReading) {
+                  onOpenHolidayReading(entry, part);
+                  onClose();
+                  return;
+                }
+                const reading = await loadHolidayTorahReading(entry, part);
+                onSelectReading(reading);
+                onClose();
+              }}
+            />
+          )}
+
           {browseMode === 'parshiyot' && (
             <div className="space-y-4">
               {/* Book Filter + Search */}
