@@ -284,9 +284,13 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
   };
 
   const fontSizePx = Math.round(24 * settings.hebrewFontScale);
-  const clarityClass = settings.clearNikud ? 'nikud-clarity' : '';
+  const clarityClass = settings.clearNikud
+    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle}`
+    : '';
   const hebrewFontClass = `${getHebrewFontClass(settings.scrollFont, 'study')} ${clarityClass}`.trim();
-  const scrollFontClass = `${getHebrewFontClass(settings.scrollFont, 'scroll')} ${clarityClass}`.trim();
+  const scrollFontClass = `${getHebrewFontClass(settings.scrollFont, 'scroll')} ${
+    settings.clearNikud ? 'nikud-clarity' : ''
+  }`.trim();
 
   const typoStyle: React.CSSProperties = {
     fontSize: `${fontSizePx}px`,
@@ -1130,13 +1134,20 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
                   <div
                     key="study"
                     dir="rtl"
-                    className={`min-w-0 ${hebrewFontClass} text-[#1C1917] dark:text-[#F2ECE1]`}
+                    className={`min-w-0 ${hebrewFontClass} ${
+                      settings.clearNikud
+                        ? 'text-[#050505] dark:text-[#FFFFFF]'
+                        : 'text-[#1C1917] dark:text-[#F2ECE1]'
+                    }`}
                     style={typoStyle}
                   >
                     <HebrewRichWord
                       text={formatStudyText(verse.hebrew)}
                       showIshMatzliach={settings.ishMatzliachMarks && includeNikud}
                       highlightBegedkefet={settings.highlightBegedkefet && includeNikud}
+                      highContrastNikud={settings.clearNikud && (includeNikud || includeTropes)}
+                      nikudContrastStyle={settings.nikudContrastStyle}
+                      clusterTrackingEm={settings.hebrewTracking}
                     />
                     {verse.parshaBreak && (
                       <span className="mr-2 font-sans text-xs font-semibold text-[#9A6B26] dark:text-[#E2B365]">

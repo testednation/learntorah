@@ -12,6 +12,7 @@ import {
   Circle,
   Clock,
   Columns2,
+  Contrast,
   Eye,
   EyeOff,
   GraduationCap,
@@ -77,7 +78,7 @@ import {
 } from '../utils/wholeTorah';
 import { BeginnerGuideBanner, STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
-import { HebrewRichWord } from './HebrewRichWord';
+import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
 import { KeyboardShortcutsModal, KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
@@ -977,10 +978,21 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
   const getWordToneClass = (word: ParsedWord, isDarkMode: boolean): string => {
     if (!settings.colorCodeTropes || settings.practiceMode === 'scroll' || settings.practiceMode === 'vowels') {
-      return 'text-[#1C1917] dark:text-[#F2ECE1]';
+      return settings.clearNikud
+        ? 'text-[#050505] dark:text-[#FFFFFF]'
+        : 'text-[#1C1917] dark:text-[#F2ECE1]';
+    }
+    // When High-Contrast Nikud uses color-separated vowels/dagesh/tropes, keep consonants
+    // in pure stark ink so colored nikud dots always retain maximum contrast
+    if (settings.clearNikud && settings.nikudContrastStyle !== 'monochrome') {
+      return 'text-[#050505] dark:text-[#FFFFFF]';
     }
     const trope = word.primaryTropeId ? TROPE_BY_ID[word.primaryTropeId] : null;
-    if (!trope) return 'text-[#1C1917] dark:text-[#F2ECE1]';
+    if (!trope) {
+      return settings.clearNikud
+        ? 'text-[#050505] dark:text-[#FFFFFF]'
+        : 'text-[#1C1917] dark:text-[#F2ECE1]';
+    }
     const meta = TROPE_FAMILY_META[trope.family];
     return isDarkMode ? meta.darkText : meta.lightText;
   };
@@ -1013,14 +1025,28 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const isDark = settings.theme === 'dark';
   const hebrewFontPx = Math.round(31 * settings.hebrewFontScale);
   const tikkunFontPx = Math.round(25 * settings.hebrewFontScale);
-  const clarityClass = settings.clearNikud ? 'nikud-clarity' : '';
-  const scrollFontClass = `${getHebrewFontClass(settings.scrollFont, 'scroll')} ${clarityClass}`.trim();
+  const clarityClass = settings.clearNikud
+    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle}`
+    : '';
+  const scrollFontClass = `${getHebrewFontClass(settings.scrollFont, 'scroll')} ${
+    settings.clearNikud ? 'nikud-clarity' : ''
+  }`.trim();
   const studyFontClass = `${getHebrewFontClass(settings.scrollFont, 'study')} ${clarityClass}`.trim();
+  const effectiveHebrewLeading =
+    settings.clearNikud && settings.nikudContrastStyle === 'extra-clear'
+      ? Math.max(settings.hebrewLeading, 2.35)
+      : settings.hebrewLeading;
   const hebrewTypoStyle: React.CSSProperties = {
     letterSpacing: `${settings.hebrewTracking}em`,
-    lineHeight: settings.hebrewLeading,
+    lineHeight: effectiveHebrewLeading,
     wordSpacing: `${settings.hebrewWordSpacing}em`,
   };
+  const activeNikudStyleMeta =
+    NIKUD_CONTRAST_STYLE_OPTIONS.find((opt) => opt.id === settings.nikudContrastStyle) ??
+    NIKUD_CONTRAST_STYLE_OPTIONS[0];
+  const activeNikudSwatches = isDark
+    ? activeNikudStyleMeta.swatchDark
+    : activeNikudStyleMeta.swatchLight;
 
   const parshaContext = useMemo(
     () => findParshaContextForReading(activeReading),
@@ -1299,12 +1325,19 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               </div>
               <div
                 dir="rtl"
-                className="font-hebrew-study-classic nikud-clarity text-3xl font-normal text-[#1C1917] dark:text-[#F2ECE1]"
+                className={`font-hebrew-study-classic ${
+                  settings.clearNikud
+                    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle} text-[#050505] dark:text-[#FFFFFF]`
+                    : 'text-[#1C1917] dark:text-[#F2ECE1]'
+                } text-3xl font-normal`}
               >
                 <HebrewRichWord
                   text={inspectedWord.full}
                   showIshMatzliach={settings.ishMatzliachMarks}
                   highlightBegedkefet={settings.highlightBegedkefet}
+                  highContrastNikud={settings.clearNikud}
+                  nikudContrastStyle={settings.nikudContrastStyle}
+                  clusterTrackingEm={settings.hebrewTracking}
                 />
               </div>
             </div>
@@ -1576,39 +1609,105 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   </button>
                 </div>
 
-                {/* Crisp Nikud Contrast Toggle */}
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <label
-                      htmlFor="practice-setting-clear-nikud"
-                      className="block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                    >
-                      High-Contrast Nikud
-                    </label>
-                    <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                      Crisper vowel dots &amp; sharper ink contrast
-                    </span>
-                  </div>
-                  <button
-                    id="practice-setting-clear-nikud"
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.clearNikud}
-                    onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                      settings.clearNikud
-                        ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                        : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                    }`}
-                  >
-                    <span className="sr-only">Toggle High-Contrast Nikud</span>
-                    <span
-                      aria-hidden="true"
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                        settings.clearNikud ? 'translate-x-4.5' : 'translate-x-1'
+                {/* High-Contrast Nikud Toggle + 4-Style Contrast Palette Picker */}
+                <div className="space-y-2.5 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <label
+                        htmlFor="practice-setting-clear-nikud"
+                        className="block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                      >
+                        High-Contrast Nikud
+                      </label>
+                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                        Separates vowels, dagesh &amp; tropes in stark high-contrast ink
+                      </span>
+                    </div>
+                    <button
+                      id="practice-setting-clear-nikud"
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.clearNikud}
+                      onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        settings.clearNikud
+                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
                       }`}
-                    />
-                  </button>
+                    >
+                      <span className="sr-only">Toggle High-Contrast Nikud</span>
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                          settings.clearNikud ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {settings.clearNikud && (
+                    <div className="space-y-2">
+                      <div
+                        role="group"
+                        aria-label="High-contrast nikud color style"
+                        className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+                      >
+                        {NIKUD_CONTRAST_STYLE_OPTIONS.map((opt) => {
+                          const sw = isDark ? opt.swatchDark : opt.swatchLight;
+                          const isSelected = settings.nikudContrastStyle === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateSettings({ nikudContrastStyle: opt.id })}
+                              title={opt.description}
+                              className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                                isSelected
+                                  ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                                  : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                              }`}
+                            >
+                              <span>{opt.shortLabel}</span>
+                              <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: sw.vowel }}
+                                />
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: sw.dagesh }}
+                                />
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: sw.trope }}
+                                />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div
+                        dir="rtl"
+                        className={`flex items-center justify-between gap-2 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#332E27] dark:bg-[#100F0D] ${studyFontClass} text-xl`}
+                      >
+                        <HebrewRichWord
+                          text="בְּרֵאשִׁ֖ית בָּרָ֣א"
+                          showIshMatzliach={false}
+                          highlightBegedkefet={false}
+                          highContrastNikud
+                          nikudContrastStyle={settings.nikudContrastStyle}
+                          clusterTrackingEm={settings.hebrewTracking}
+                        />
+                        <span
+                          dir="ltr"
+                          className="font-sans text-[10px] text-[#696054] dark:text-[#A69C8E]"
+                        >
+                          {activeNikudStyleMeta.shortLabel}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2257,6 +2356,26 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   A+
                 </button>
               </div>
+
+              {/* 1-Click High-Contrast Nikud Toggle */}
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
+                aria-pressed={settings.clearNikud}
+                title={
+                  settings.clearNikud
+                    ? `High-Contrast Nikud is ON (${activeNikudStyleMeta.label}) — click to turn off`
+                    : 'Turn ON High-Contrast Nikud to make vowel dots, dagesh, and tropes stand out sharply'
+                }
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  settings.clearNikud
+                    ? 'border-[#C81E1E]/45 bg-[#C81E1E]/10 text-[#991B1B] hover:bg-[#C81E1E]/16 dark:border-[#FDE047]/45 dark:bg-[#FDE047]/14 dark:text-[#FEF08A] dark:hover:bg-[#FDE047]/22'
+                    : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Nikud+</span>
+              </button>
             </div>
           </div>
 
@@ -2777,6 +2896,81 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               </div>
 
+              {/* High-Contrast Nikud Key & Quick Style Switcher */}
+              {settings.clearNikud && settings.practiceMode !== 'scroll' && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#E4DCCB] py-2 text-[11px] dark:border-[#332E27] ${
+                    settings.hideVerseBoxes
+                      ? 'px-1'
+                      : 'bg-[#FFFFFF] px-5 dark:bg-[#100F0D]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#696054] dark:text-[#A69C8E]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                      <Contrast className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+                      <span>High-Contrast Nikud:</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block h-2 w-2 rounded-full border border-black/20 dark:border-white/25"
+                        style={{ backgroundColor: activeNikudSwatches.letter }}
+                        aria-hidden="true"
+                      />
+                      <span>Letters</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.vowel }}>
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: activeNikudSwatches.vowel }}
+                        aria-hidden="true"
+                      />
+                      <span>Vowels (Nikud)</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.dagesh }}>
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: activeNikudSwatches.dagesh }}
+                        aria-hidden="true"
+                      />
+                      <span>Dagesh / Shin-Sin</span>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.trope }}>
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: activeNikudSwatches.trope }}
+                        aria-hidden="true"
+                      />
+                      <span>Tropes</span>
+                    </span>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Choose high-contrast nikud palette"
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
+                  >
+                    {NIKUD_CONTRAST_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ nikudContrastStyle: opt.id })}
+                        title={opt.description}
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                          settings.nikudContrastStyle === opt.id
+                            ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                            : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Column Headings (symmetric 1fr-auto-1fr matching verse rows below) */}
               <div
                 className={`grid grid-cols-1 border-b border-[#E4DCCB] text-xs font-medium text-[#696054] md:grid-cols-[1fr_auto_1fr] dark:border-[#332E27] dark:text-[#A69C8E] ${
@@ -2986,7 +3180,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         paddingTop: `${halfGap}px`,
                         paddingBottom: `${halfGap}px`,
                       }}
-                      className={`min-w-0 ${colPaddingX}`}
+                      className={`min-w-0 ${colPaddingX} ${
+                        settings.clearNikud && !settings.hideVerseBoxes
+                          ? 'bg-[#FFFFFF] dark:bg-[#100F0D]'
+                          : ''
+                      }`}
                     >
                       <div
                         style={sharedTikkunTextStyle}
@@ -3014,6 +3212,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                             (isPeeked ||
                               settings.practiceMode === 'full' ||
                               settings.practiceMode === 'vowels');
+
+                          const showHighContrastOnWord =
+                            settings.clearNikud &&
+                            (isPeeked || settings.practiceMode !== 'scroll');
 
                           return (
                             <React.Fragment key={word.index}>
@@ -3046,6 +3248,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                   text={displayStr}
                                   showIshMatzliach={showIshOnWord}
                                   highlightBegedkefet={showBegedkefetOnWord}
+                                  highContrastNikud={showHighContrastOnWord}
+                                  nikudContrastStyle={settings.nikudContrastStyle}
+                                  clusterTrackingEm={settings.hebrewTracking}
                                 />
                               </span>
                             </React.Fragment>
@@ -3642,6 +3847,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                               text={word.full}
                               showIshMatzliach={settings.ishMatzliachMarks}
                               highlightBegedkefet={settings.highlightBegedkefet}
+                              highContrastNikud={settings.clearNikud}
+                              nikudContrastStyle={settings.nikudContrastStyle}
+                              clusterTrackingEm={settings.hebrewTracking}
                             />
                           ) : (
                             word.scroll
@@ -3689,6 +3897,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                               (settings.practiceMode === 'full' ||
                                 settings.practiceMode === 'vowels')
                             }
+                            highContrastNikud={
+                              settings.clearNikud && settings.practiceMode !== 'scroll'
+                            }
+                            nikudContrastStyle={settings.nikudContrastStyle}
+                            clusterTrackingEm={settings.hebrewTracking}
                           />
                         </button>
                       );
@@ -3751,6 +3964,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                       (settings.practiceMode === 'full' ||
                                         settings.practiceMode === 'vowels')
                                     }
+                                    highContrastNikud={
+                                      settings.clearNikud && settings.practiceMode !== 'scroll'
+                                    }
+                                    nikudContrastStyle={settings.nikudContrastStyle}
+                                    clusterTrackingEm={settings.hebrewTracking}
                                   />
                                 </button>
                               );

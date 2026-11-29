@@ -155,6 +155,8 @@ export type ScrollFont =
   | 'rashi'
   | 'classic';
 
+export type NikudContrastStyle = 'vivid' | 'cobalt' | 'extra-clear' | 'monochrome';
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   synagogueOfflineMode: boolean;
@@ -164,6 +166,7 @@ export interface AppSettings {
   useStamFont: boolean;
   scrollFont: ScrollFont;
   clearNikud: boolean;
+  nikudContrastStyle: NikudContrastStyle;
   highlightBegedkefet: boolean;
   showAliyot: boolean;
   ishMatzliachMarks: boolean;

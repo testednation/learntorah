@@ -5,7 +5,7 @@ import { getHebrewFontClass, SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import { DEFAULT_SETTINGS } from '../utils/storage';
 import { STUDY_PRESETS } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
-import { HebrewRichWord } from './HebrewRichWord';
+import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -202,21 +202,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
               </div>
 
-              {/* Live Typography + Ish Matzliach + Bet/Vet + Verse Spacing Preview */}
+              {/* Live Typography + High-Contrast Nikud + Ish Matzliach + Bet/Vet Preview */}
               <div
                 dir="rtl"
                 style={{
                   fontSize: `${Math.round(24 * settings.hebrewFontScale)}px`,
                   letterSpacing: `${settings.hebrewTracking}em`,
-                  lineHeight: settings.hebrewLeading,
+                  lineHeight:
+                    settings.clearNikud && settings.nikudContrastStyle === 'extra-clear'
+                      ? Math.max(settings.hebrewLeading, 2.35)
+                      : settings.hebrewLeading,
                   wordSpacing: `${settings.hebrewWordSpacing}em`,
                 }}
-                className={`mt-3 rounded-lg px-4 py-3 text-right text-[#1C1917] dark:text-[#F2ECE1] ${
+                className={`mt-3 rounded-lg px-4 py-3 text-right ${
+                  settings.clearNikud
+                    ? 'text-[#050505] dark:text-[#FFFFFF]'
+                    : 'text-[#1C1917] dark:text-[#F2ECE1]'
+                } ${
                   settings.hideVerseBoxes
-                    ? 'bg-[#FAF7F0]/60 dark:bg-[#1E1C19]/60'
-                    : 'border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#1E1C19]'
+                    ? settings.clearNikud
+                      ? 'bg-[#FFFFFF] dark:bg-[#100F0D]'
+                      : 'bg-[#FAF7F0]/60 dark:bg-[#1E1C19]/60'
+                    : settings.clearNikud
+                      ? 'border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#100F0D]'
+                      : 'border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#1E1C19]'
                 } ${getHebrewFontClass(settings.scrollFont, 'study')} ${
-                  settings.clearNikud ? 'nikud-clarity' : ''
+                  settings.clearNikud
+                    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle}`
+                    : ''
                 }`}
               >
                 <div>
@@ -224,6 +237,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     text="בְּרֵאשִׁ֖ית בָּרָ֣א אֱלֹהִ֑ים אֵ֥ת הַשָּׁמַ֖יִם וְאֵ֥ת הָאָֽרֶץ׃"
                     showIshMatzliach={settings.ishMatzliachMarks}
                     highlightBegedkefet={settings.highlightBegedkefet}
+                    highContrastNikud={settings.clearNikud}
+                    nikudContrastStyle={settings.nikudContrastStyle}
+                    clusterTrackingEm={settings.hebrewTracking}
                   />
                 </div>
                 <div
@@ -238,6 +254,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     text="וְהָאָ֗רֶץ הָיְתָ֥ה תֹ֙הוּ֙ וָבֹ֔הוּ וְחֹ֖שֶׁךְ עַל־פְּנֵ֥י תְה֑וֹם׃"
                     showIshMatzliach={settings.ishMatzliachMarks}
                     highlightBegedkefet={settings.highlightBegedkefet}
+                    highContrastNikud={settings.clearNikud}
+                    nikudContrastStyle={settings.nikudContrastStyle}
+                    clusterTrackingEm={settings.hebrewTracking}
                   />
                 </div>
               </div>
@@ -390,7 +409,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {
                   id: 'setting-clear-nikud',
                   label: 'High-Contrast Nikud Rendering',
-                  desc: 'Sharper ink contrast and legibility tuning so vowel dots and cantillation marks are easier to see',
+                  desc: 'Color-separates vowel dots, dagesh/shin-sin dots, and cantillation tropes against pure black/white letters',
+                  tip: 'Makes tiny dots like Shva, Chirik, Cholam, and Bet/Vet dagesh unmistakably clear. Choose from 4 contrast palettes below.',
                   checked: settings.clearNikud,
                   onToggle: () => onUpdateSettings({ clearNikud: !settings.clearNikud }),
                 },
@@ -457,6 +477,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               ))}
             </div>
+
+            {settings.clearNikud && (
+              <div className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#141311]">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                      High-Contrast Nikud Style
+                    </div>
+                    <p className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      Choose how vowels (nikud), dagesh/shin-sin dots, and tropes are separated from letters
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {NIKUD_CONTRAST_STYLE_OPTIONS.map((opt) => {
+                    const isSelected = settings.nikudContrastStyle === opt.id;
+                    const sw = settings.theme === 'dark' ? opt.swatchDark : opt.swatchLight;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ nikudContrastStyle: opt.id })}
+                        className={`flex flex-col rounded-lg border p-2.5 text-left transition-colors ${
+                          isSelected
+                            ? 'border-[#1E3A8A] bg-[#1E3A8A]/8 dark:border-[#60A5FA] dark:bg-[#60A5FA]/14'
+                            : 'border-[#E4DCCB] bg-[#FAF7F0]/60 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:bg-[#26231F]'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                            {opt.label}
+                          </span>
+                          <span className="inline-flex items-center gap-1" aria-hidden="true">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/20"
+                              style={{ backgroundColor: sw.letter }}
+                            />
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: sw.vowel }}
+                            />
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: sw.dagesh }}
+                            />
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: sw.trope }}
+                            />
+                          </span>
+                        </div>
+                        <span className="mt-1 text-[11px] leading-snug text-[#696054] dark:text-[#A69C8E]">
+                          {opt.description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 3. Page Layout & Scrolling Section */}

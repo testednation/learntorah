@@ -267,18 +267,108 @@
   line-height: 2.2;
 }
 
-/* Crisp Nikud & Letter Clarity boost for sharp vowel dots, dagesh, and open letter counters */
+/* Crisp High-Contrast Nikud & Letter Clarity System */
 .nikud-clarity {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: "mark" 1, "mkmk" 1, "kern" 1, "ccmp" 1;
   font-synthesis-weight: none;
-  color: #090807;
+  color: #050505;
+  --hc-vowel-color: #C81E1E;
+  --hc-dagesh-color: #B45309;
+  --hc-trope-color: #0369A1;
+  --hc-mark-stroke: 0.18px;
 }
 
 .dark .nikud-clarity {
-  color: #FCF8F0;
+  color: #FFFFFF;
+  --hc-vowel-color: #FDE047;
+  --hc-dagesh-color: #FB923C;
+  --hc-trope-color: #38BDF8;
+  --hc-mark-stroke: 0.18px;
+}
+
+/* Style 1: Vivid Ruby Vowels + Amber Dagesh + Royal Blue Tropes */
+.nikud-style-vivid {
+  --hc-vowel-color: #C81E1E;
+  --hc-dagesh-color: #B45309;
+  --hc-trope-color: #0369A1;
+  --hc-mark-stroke: 0.22px;
+}
+
+.dark .nikud-style-vivid {
+  --hc-vowel-color: #FDE047;
+  --hc-dagesh-color: #FB923C;
+  --hc-trope-color: #38BDF8;
+  --hc-mark-stroke: 0.22px;
+}
+
+/* Style 2: Cobalt Blue Vowels + Crimson Dagesh + Bronze-Gold Tropes */
+.nikud-style-cobalt {
+  --hc-vowel-color: #1D4ED8;
+  --hc-dagesh-color: #BE123C;
+  --hc-trope-color: #92400E;
+  --hc-mark-stroke: 0.22px;
+}
+
+.dark .nikud-style-cobalt {
+  --hc-vowel-color: #60A5FA;
+  --hc-dagesh-color: #FB7185;
+  --hc-trope-color: #FBBF24;
+  --hc-mark-stroke: 0.22px;
+}
+
+/* Style 3: Extra-Clear Study — bolder vowel/dagesh strokes + extra letter breathing room */
+.nikud-style-extra-clear {
+  --hc-vowel-color: #B91C1C;
+  --hc-dagesh-color: #B45309;
+  --hc-trope-color: #0369A1;
+  --hc-mark-stroke: 0.45px;
+}
+
+.dark .nikud-style-extra-clear {
+  --hc-vowel-color: #FEF08A;
+  --hc-dagesh-color: #FDBA74;
+  --hc-trope-color: #7DD3FC;
+  --hc-mark-stroke: 0.42px;
+}
+
+/* Style 4: Pure Monochrome Maximum-Contrast Ink (traditional single-ink look with bolder dots) */
+.nikud-style-monochrome {
+  color: #000000;
+  --hc-vowel-color: #000000;
+  --hc-dagesh-color: #000000;
+  --hc-trope-color: #1F2937;
+  --hc-mark-stroke: 0.35px;
+}
+
+.dark .nikud-style-monochrome {
+  color: #FFFFFF;
+  --hc-vowel-color: #FFFFFF;
+  --hc-dagesh-color: #FFFFFF;
+  --hc-trope-color: #E5E7EB;
+  --hc-mark-stroke: 0.32px;
+}
+
+/* Per-cluster zero-tracking wrapper so combining marks anchor dead-center on their consonant */
+.hc-cluster {
+  letter-spacing: 0 !important;
+}
+
+.hc-mark-vowel {
+  color: var(--hc-vowel-color);
+  -webkit-text-stroke: var(--hc-mark-stroke, 0px) currentColor;
+}
+
+.hc-mark-dagesh {
+  color: var(--hc-dagesh-color);
+  -webkit-text-stroke: calc(var(--hc-mark-stroke, 0px) + 0.15px) currentColor;
+}
+
+.hc-mark-trope {
+  color: var(--hc-trope-color);
+  -webkit-text-stroke: var(--hc-mark-stroke, 0px) currentColor;
 }
 
 .font-mono-tabular {

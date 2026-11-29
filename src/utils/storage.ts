@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   useStamFont: true,
   scrollFont: 'stam',
   clearNikud: true,
+  nikudContrastStyle: 'vivid',
   highlightBegedkefet: true,
   showAliyot: true,
   ishMatzliachMarks: true,
@@ -57,6 +58,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   veilStudyColumn: false,
 };
 
+const VALID_NIKUD_STYLES = new Set(['vivid', 'cobalt', 'extra-clear', 'monochrome']);
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -64,6 +67,9 @@ export function loadSettings(): AppSettings {
     const merged: AppSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
     if (!VALID_SCROLL_FONTS.has(merged.scrollFont)) {
       merged.scrollFont = merged.useStamFont ? 'stam' : 'classic';
+    }
+    if (!VALID_NIKUD_STYLES.has(merged.nikudContrastStyle)) {
+      merged.nikudContrastStyle = DEFAULT_SETTINGS.nikudContrastStyle;
     }
     return merged;
   } catch {

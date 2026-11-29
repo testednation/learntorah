@@ -35,9 +35,13 @@ export const PrintTikkunSheet: React.FC<PrintTikkunSheetProps> = ({
   };
 
   const baseSizePx = Math.round(20 * settings.hebrewFontScale);
-  const clarityClass = settings.clearNikud ? 'nikud-clarity' : '';
+  const clarityClass = settings.clearNikud
+    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle}`
+    : '';
   const studyFontClass = `${getHebrewFontClass(config.scrollFont, 'study')} ${clarityClass}`.trim();
-  const scrollFontClass = `${getHebrewFontClass(config.scrollFont, 'scroll')} ${clarityClass}`.trim();
+  const scrollFontClass = `${getHebrewFontClass(config.scrollFont, 'scroll')} ${
+    settings.clearNikud ? 'nikud-clarity' : ''
+  }`.trim();
   const typoStyle: React.CSSProperties = {
     fontSize: `${baseSizePx}px`,
     letterSpacing: `${settings.hebrewTracking}em`,
@@ -133,6 +137,11 @@ export const PrintTikkunSheet: React.FC<PrintTikkunSheetProps> = ({
                     text={renderStudyHebrew(verse.hebrew)}
                     showIshMatzliach={config.includeIshMatzliach && config.includeNikud}
                     highlightBegedkefet={config.highlightBegedkefet && config.includeNikud}
+                    highContrastNikud={
+                      settings.clearNikud && (config.includeNikud || config.includeTropes)
+                    }
+                    nikudContrastStyle={settings.nikudContrastStyle}
+                    clusterTrackingEm={settings.hebrewTracking}
                   />
                   {verse.parshaBreak && (
                     <span className="mr-2 font-sans text-xs font-semibold text-[#57534E]">
@@ -263,6 +272,11 @@ export const PrintTikkunSheet: React.FC<PrintTikkunSheetProps> = ({
                       text={renderStudyHebrew(verse.hebrew)}
                       showIshMatzliach={config.includeIshMatzliach && config.includeNikud}
                       highlightBegedkefet={config.highlightBegedkefet && config.includeNikud}
+                      highContrastNikud={
+                        settings.clearNikud && (config.includeNikud || config.includeTropes)
+                      }
+                      nikudContrastStyle={settings.nikudContrastStyle}
+                      clusterTrackingEm={settings.hebrewTracking}
                     />
                   </div>
 

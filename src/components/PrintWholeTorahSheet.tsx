@@ -22,9 +22,13 @@ export const PrintWholeTorahSheet: React.FC<PrintWholeTorahSheetProps> = ({
   options,
   settings,
 }) => {
-  const clarityClass = settings.clearNikud ? 'nikud-clarity' : '';
+  const clarityClass = settings.clearNikud
+    ? `nikud-clarity nikud-style-${settings.nikudContrastStyle}`
+    : '';
   const studyFontClass = `${getHebrewFontClass(options.scrollFont, 'study')} ${clarityClass}`.trim();
-  const scrollFontClass = `${getHebrewFontClass(options.scrollFont, 'scroll')} ${clarityClass}`.trim();
+  const scrollFontClass = `${getHebrewFontClass(options.scrollFont, 'scroll')} ${
+    settings.clearNikud ? 'nikud-clarity' : ''
+  }`.trim();
 
   const fontSizePx = Math.round(18 * settings.hebrewFontScale);
   const typoStyle: React.CSSProperties = {
@@ -136,6 +140,11 @@ export const PrintWholeTorahSheet: React.FC<PrintWholeTorahSheetProps> = ({
                           text={renderStudyHebrew(verse.hebrew)}
                           showIshMatzliach={false}
                           highlightBegedkefet={options.highlightBegedkefet && options.includeNikud}
+                          highContrastNikud={
+                            settings.clearNikud && (options.includeNikud || options.includeTropes)
+                          }
+                          nikudContrastStyle={settings.nikudContrastStyle}
+                          clusterTrackingEm={settings.hebrewTracking}
                         />
                         {verse.parshaBreak && (
                           <span className="mr-2 font-sans text-xs font-semibold text-[#57534E]">
@@ -159,6 +168,11 @@ export const PrintWholeTorahSheet: React.FC<PrintWholeTorahSheetProps> = ({
                     text={renderStudyHebrew(verse.hebrew)}
                     showIshMatzliach={false}
                     highlightBegedkefet={options.highlightBegedkefet && options.includeNikud}
+                    highContrastNikud={
+                      settings.clearNikud && (options.includeNikud || options.includeTropes)
+                    }
+                    nikudContrastStyle={settings.nikudContrastStyle}
+                    clusterTrackingEm={settings.hebrewTracking}
                   />
                   {verse.parshaBreak && (
                     <span className="mr-2 font-sans text-xs font-semibold text-[#57534E]">
