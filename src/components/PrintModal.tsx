@@ -1,5 +1,6 @@
-import React from 'react';
-import { Printer, X } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Loader2, Printer, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { PrintConfig, TorahReading } from '../types/torah';
 import {
   getHebrewFontClass,
@@ -16,7 +17,9 @@ interface PrintModalProps {
   isOpen: boolean;
   reading: TorahReading;
   config: PrintConfig;
+  isPreparingPrint?: boolean;
   onChangeConfig: (next: PrintConfig) => void;
+  onExecutePrint: () => void;
   onClose: () => void;
   onOpenWholeTorahExport?: () => void;
 }
@@ -25,16 +28,23 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   isOpen,
   reading,
   config,
+  isPreparingPrint = false,
   onChangeConfig,
+  onExecutePrint,
   onClose,
   onOpenWholeTorahExport,
 }) => {
-  if (!isOpen) return null;
-
-  const previewVerses = reading.verses.slice(
-    config.startIndex,
-    Math.min(config.endIndex + 1, config.startIndex + 3)
+  const { t } = useI18n();
+  const previewVerses = useMemo(
+    () =>
+      reading.verses.slice(
+        config.startIndex,
+        Math.min(config.endIndex + 1, config.startIndex + 3)
+      ),
+    [reading.verses, config.startIndex, config.endIndex]
   );
+
+  if (!isOpen) return null;
 
   const renderPreviewHebrew = (raw: string) => {
     if (config.includeNikud && config.includeTropes) return raw;
@@ -44,7 +54,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   };
 
   const handlePrint = () => {
-    window.print();
+    onExecutePrint();
   };
 
   return (
@@ -62,16 +72,16 @@ export const PrintModal: React.FC<PrintModalProps> = ({
               id="print-studio-title"
               className="font-display text-xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
             >
-              Print or Save PDF Study Sheet
+              {t.printModal.title}
             </h2>
             <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
-              {reading.title} · Vector-sharp Hebrew &amp; cantillation marks via browser Print to PDF
+              {reading.title} · {t.printModal.subtitleSuffix}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close print dialog"
+            aria-label={t.printModal.cancel}
             className="rounded-lg p-2 text-[#696054] transition-colors hover:bg-[#F3EDE1] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#F2ECE1]"
           >
             <X className="h-5 w-5" />
@@ -84,7 +94,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
           <div className="space-y-5 md:col-span-5">
             <div>
               <label className="mb-2 block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                Sheet Layout
+                {t.printModal.sheetLayout}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -96,7 +106,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
                   }`}
                 >
-                  Two-Column Tikkun
+                  {t.printModal.twoColumnTikkun}
                 </button>
                 <button
                   type="button"
@@ -107,14 +117,14 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
                   }`}
                 >
-                  Annotated Study Sheet
+                  {t.printModal.annotatedStudy}
                 </button>
               </div>
             </div>
 
             <div>
               <label className="mb-2 block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                Hebrew Script Font (9 Scripts)
+                {t.printModal.scriptFont}
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 {SCROLL_FONT_OPTIONS.map((fontOpt) => (
@@ -141,7 +151,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                   htmlFor="print-start-verse"
                   className="mb-1 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
                 >
-                  From Verse
+                  {t.printModal.fromVerse}
                 </label>
                 <select
                   id="print-start-verse"
@@ -168,7 +178,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                   htmlFor="print-end-verse"
                   className="mb-1 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
                 >
-                  To Verse
+                  {t.printModal.toVerse}
                 </label>
                 <select
                   id="print-end-verse"
@@ -194,7 +204,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
 
             <div className="space-y-2.5">
               <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                Study Guidance Options
+                {t.printModal.studyOptions}
               </span>
 
               {[
@@ -244,9 +254,11 @@ export const PrintModal: React.FC<PrintModalProps> = ({
           {/* Paper Preview Column */}
           <div className="md:col-span-7">
             <div className="mb-2 flex items-center justify-between text-xs text-[#696054] dark:text-[#A69C8E]">
-              <span>Page Preview (showing first {previewVerses.length} verses)</span>
+              <span>
+                {t.printModal.pagePreview} ({previewVerses.length})
+              </span>
               <span className="font-mono-tabular">
-                {config.endIndex - config.startIndex + 1} total verses
+                {config.endIndex - config.startIndex + 1} {t.printModal.totalVerses}
               </span>
             </div>
             <div className="rounded-lg border border-[#E4DCCB] bg-white p-5 text-[#111111] shadow-sm dark:border-[#332E27]">
@@ -341,7 +353,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                             <span dir="rtl">{aliyahStart.hebrewLabel}</span>
                           </div>
                         )}
-                        <div className="grid grid-cols-[1fr_auto_1fr] py-2 text-right">
+                        <div dir="ltr" className="grid grid-cols-[1fr_auto_1fr] py-2 text-right">
                           {config.swapColumns ? (
                             <>
                               {scrollCell}
@@ -397,7 +409,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DCCB] bg-[#FFFFFF] px-6 py-4 dark:border-[#332E27] dark:bg-[#141311]">
           <div className="space-y-1">
             <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
-              Tip: In the print dialog, choose &ldquo;Save as PDF&rdquo; as the destination for a clean offline PDF copy.
+              {t.printModal.tip}
             </p>
             {onOpenWholeTorahExport && (
               <button
@@ -405,7 +417,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                 onClick={onOpenWholeTorahExport}
                 className="text-xs font-semibold text-[#1E3A8A] underline-offset-2 hover:underline dark:text-[#60A5FA]"
               >
-                Need the Whole Torah (PDF, EPUB, Offline HTML or Deployable ZIP)? Open Export Hub &rarr;
+                {t.printModal.wholeTorahLink}
               </button>
             )}
           </div>
@@ -415,15 +427,25 @@ export const PrintModal: React.FC<PrintModalProps> = ({
               onClick={onClose}
               className="rounded-lg border border-[#E4DCCB] px-4 py-2 text-sm font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
             >
-              Cancel
+              {t.printModal.cancel}
             </button>
             <button
               type="button"
+              disabled={isPreparingPrint}
               onClick={handlePrint}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] disabled:opacity-60 dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
             >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>Print / Save PDF</span>
+              {isPreparingPrint ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>{t.printModal.preparingPdf}</span>
+                </>
+              ) : (
+                <>
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.printModal.printSavePdf}</span>
+                </>
+              )}
             </button>
           </div>
         </div>

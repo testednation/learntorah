@@ -411,7 +411,7 @@
   html,
   body {
     background: #ffffff !important;
-    color: #111111 !important;
+    color: #000000 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -423,8 +423,25 @@
   #print-tikkun-root {
     display: block !important;
     width: 100%;
-    color: #111111;
+    color: #000000;
     background: #ffffff;
+  }
+
+  /* Avoid slow Skia PDF path-stroking in Chromium Print Preview */
+  .hc-mark-vowel,
+  .hc-mark-dagesh,
+  .hc-mark-trope {
+    -webkit-text-stroke: 0 !important;
+  }
+
+  .print-tikkun-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  .print-tikkun-table thead {
+    display: table-header-group;
   }
 
   .print-verse-row {

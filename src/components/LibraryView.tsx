@@ -13,6 +13,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PARSHA_CATALOG } from '../data/parshaCatalog';
+import { useI18n } from '../i18n/I18nContext';
 import {
   AppSettings,
   FavoriteItem,
@@ -80,6 +81,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeleteReading,
   onUpdateSettings,
 }) => {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<LibraryTab>('parshiyot');
   const [bookFilter, setBookFilter] = useState<'All' | ParshaCatalogEntry['book']>('All');
   const [chapterBookKey, setChapterBookKey] = useState<ChumashBookKey>('bereshit');
@@ -226,10 +228,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              Complete Torah Library (Chumash)
+              {t.views.libraryTitle}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-              The entire Torah—all 5 books, 54 weekly parshiyot, 378 aliyot, and {TOTAL_TORAH_CHAPTERS} chapters with full Masoretic nikud, cantillation marks, and paragraph breaks—is built directly into this app for zero-internet synagogue practice.
+              {t.views.librarySubtitle}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#696054] dark:text-[#A69C8E]">
               <span className="font-mono-tabular font-semibold text-[#1C1917] dark:text-[#F2ECE1]">

@@ -1,11 +1,14 @@
 import React from 'react';
-import { Moon, RotateCcw, Sparkles, Sun, WifiOff, X } from 'lucide-react';
+import { Globe, Moon, RotateCcw, Sparkles, Sun, WifiOff, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+import { UI_LANGUAGES } from '../i18n/translations';
 import { AppSettings, VocalRegister } from '../types/torah';
 import { getHebrewFontClass, SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import { DEFAULT_SETTINGS } from '../utils/storage';
-import { STUDY_PRESETS } from './BeginnerGuideBanner';
+import { STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
+import { LanguageFlagIcon } from './LanguageFlagSwitcher';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -20,7 +23,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateSettings,
   onClose,
 }) => {
+  const { t } = useI18n();
   if (!isOpen) return null;
+
+  const presetLabels: Record<StudyPresetId, string> = {
+    beginner: t.beginnerGuide.presetBeginner,
+    guided: t.beginnerGuide.presetGuided,
+    scroll_test: t.beginnerGuide.presetScrollTest,
+  };
 
   const handleToggleStam = () => {
     const next = !settings.useStamFont;
@@ -58,16 +68,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               id="practice-settings-title"
               className="font-display text-xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
             >
-              Settings
+              {t.settingsModal.title}
             </h2>
             <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
-              Customize Stam script, Ish Matzliach dikduk marks, tracking, leading, and offline preferences
+              {t.settingsModal.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close settings"
+            aria-label={t.settingsModal.done}
             className="rounded-lg p-2 text-[#696054] transition-colors hover:bg-[#F3EDE1] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#F2ECE1]"
           >
             <X className="h-5 w-5" />
@@ -76,14 +86,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Body */}
         <div className="space-y-6 overflow-y-auto p-6">
+          {/* Interface Language Selector */}
+          <div className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#141311]">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              <Globe className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+              <span>{t.settingsModal.uiLanguage}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
+              {t.settingsModal.uiLanguageDesc}
+            </p>
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              {UI_LANGUAGES.map((item) => {
+                const active = settings.language === item.code;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => onUpdateSettings({ language: item.code })}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-[#1E3A8A] bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
+                        : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                    }`}
+                  >
+                    <LanguageFlagIcon lang={item.code} className="h-3.5 w-5 shrink-0" />
+                    <span className="truncate">{item.nativeName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Quick Beginner Presets */}
           <div className="rounded-xl border border-[#9A6B26]/30 bg-[#FFFFFF] p-4 dark:border-[#E2B365]/30 dark:bg-[#141311]">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
               <Sparkles className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
-              <span>Quick Presets (Not sure what to pick?)</span>
+              <span>{t.settingsModal.quickPresets}</span>
             </div>
             <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
-              Apply a balanced bundle of settings in one click, or customize each numbered group below.
+              {t.settingsModal.quickPresetsDesc}
             </p>
             <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {STUDY_PRESETS.map((preset) => (
@@ -92,10 +133,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   title={preset.tagline}
                   onClick={() => onUpdateSettings(preset.settings)}
-                  className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-left transition-colors hover:border-[#1E3A8A]/50 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:border-[#60A5FA]/50"
+                  className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-start transition-colors hover:border-[#1E3A8A]/50 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:border-[#60A5FA]/50"
                 >
                   <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    {preset.label}
+                    {presetLabels[preset.id]}
                   </div>
                   <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#696054] dark:text-[#A69C8E]">
                     {preset.tagline}
@@ -718,7 +759,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={onClose}
             className="rounded-lg bg-[#1E3A8A] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
           >
-            Done
+            {t.settingsModal.done}
           </button>
         </div>
       </div>

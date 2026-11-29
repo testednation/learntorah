@@ -156,9 +156,11 @@ export type ScrollFont =
   | 'classic';
 
 export type NikudContrastStyle = 'vivid' | 'cobalt' | 'extra-clear' | 'monochrome';
+export type UiLanguage = 'en' | 'he' | 'es' | 'ru' | 'fr';
 
 export interface AppSettings {
   theme: 'light' | 'dark';
+  language: UiLanguage;
   synagogueOfflineMode: boolean;
   layoutMode: LayoutMode;
   practiceMode: PracticeMode;

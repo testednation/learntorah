@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Mail, WifiOff } from 'lucide-react';
 import { ContactFeedbackModal, FEEDBACK_EMAIL } from './components/ContactFeedbackForm';
 import { ExportDeployView } from './components/ExportDeployView';
+import { FavoritesDrawer } from './components/FavoritesDrawer';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { LibraryView } from './components/LibraryView';
 import { PracticeStudio } from './components/PracticeStudio';
 import { PrintModal } from './components/PrintModal';
@@ -19,6 +21,8 @@ import { TopNav } from './components/TopNav';
 import { TropeGuideView } from './components/TropeGuideView';
 import { PRELOADED_READINGS } from './data/preloadedReadings';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { I18nProvider } from './i18n/I18nContext';
+import { TRANSLATIONS } from './i18n/translations';
 import {
   AppSettings,
   AppView,
@@ -85,6 +89,11 @@ export default function App() {
 
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showFavoritesDrawer, setShowFavoritesDrawer] = useState(false);
+  const [favoritesDrawerTab, setFavoritesDrawerTab] = useState<'favorites' | 'pins'>('favorites');
+  const [activePrintMode, setActivePrintMode] = useState<'none' | 'sheet' | 'whole-torah'>('none');
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const [printOverrideReading, setPrintOverrideReading] = useState<TorahReading | null>(null);
   const [wholeTorahPrintJob, setWholeTorahPrintJob] = useState<{
     bundle: LoadedTorahExportBundle;
@@ -214,7 +223,7 @@ export default function App() {
     };
   }, []);
 
-  // Sync light/dark theme class on <html>
+  // Sync light/dark theme class and UI language/RTL direction on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (settings.theme === 'dark') {
@@ -222,8 +231,80 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
+    root.lang = settings.language;
+    root.dir = settings.language === 'he' ? 'rtl' : 'ltr';
     saveSettings(settings);
   }, [settings]);
+
+  // Global keyboard shortcuts accessible from every view (? for Shortcuts modal, B for Favorites/Bookmarks, Esc to close overlays)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+
+      const isQuestionMark =
+        e.key === '?' || (e.shiftKey && (e.code === 'Slash' || e.key === '/'));
+      if (isQuestionMark && !showPrintModal && !showFeedbackModal && !showFavoritesDrawer) {
+        e.preventDefault();
+        setShowShortcutsModal((prev) => !prev);
+        return;
+      }
+
+      const isInteractiveTarget =
+        target !== null &&
+        (target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.getAttribute('role') === 'button');
+
+      if (
+        (e.key === 'b' || e.key === 'B') &&
+        !isInteractiveTarget &&
+        !showPrintModal &&
+        !showFeedbackModal &&
+        !showShortcutsModal
+      ) {
+        e.preventDefault();
+        setShowFavoritesDrawer((prev) => !prev);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (showShortcutsModal) {
+          e.preventDefault();
+          setShowShortcutsModal(false);
+          return;
+        }
+        if (showFavoritesDrawer) {
+          e.preventDefault();
+          setShowFavoritesDrawer(false);
+          return;
+        }
+        if (showFeedbackModal) {
+          e.preventDefault();
+          setShowFeedbackModal(false);
+          return;
+        }
+        if (showPrintModal) {
+          e.preventDefault();
+          setShowPrintModal(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [showPrintModal, showFeedbackModal, showShortcutsModal, showFavoritesDrawer]);
 
   const allReadings = useMemo(() => {
     const seen = new Set<string>();
@@ -609,9 +690,48 @@ export default function App() {
       startIndex: options.startIndex,
       endIndex: options.endIndex,
     });
-    window.setTimeout(() => {
-      window.print();
-    }, 80);
+    launchPrintDialog('sheet');
+  };
+
+  // Mount print DOM only while printing and immediately tear down when print dialog closes
+  useEffect(() => {
+    const handleBeforePrint = () => {
+      setActivePrintMode((prev) => (prev === 'none' ? 'sheet' : prev));
+    };
+    const handleAfterPrint = () => {
+      setActivePrintMode('none');
+      setIsPreparingPrint(false);
+      setWholeTorahPrintJob(null);
+    };
+
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
+
+  const launchPrintDialog = (mode: 'sheet' | 'whole-torah') => {
+    setIsPreparingPrint(true);
+    setActivePrintMode(mode);
+
+    const fontsReady =
+      typeof document !== 'undefined' && document.fonts?.ready
+        ? Promise.race([
+            document.fonts.ready,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+          ])
+        : Promise.resolve();
+
+    void fontsReady.then(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          setIsPreparingPrint(false);
+          window.print();
+        });
+      });
+    });
   };
 
   const handleTriggerWholeTorahPdf = (
@@ -619,20 +739,63 @@ export default function App() {
     options: TorahExportOptions
   ) => {
     setWholeTorahPrintJob({ bundle, options });
-    window.setTimeout(() => {
-      window.print();
-    }, 250);
+    launchPrintDialog('whole-torah');
+  };
+
+  const t = TRANSLATIONS[settings.language] ?? TRANSLATIONS.en;
+
+  const handleToggleFavoriteCurrent = () => {
+    handleToggleFavorite({
+      readingId: activeReading.id,
+      title: activeReading.title,
+      hebrewTitle: activeReading.hebrewTitle,
+      book: activeReading.book,
+      sefariaRef: activeReading.sefariaRef,
+      verseCount: activeReading.verses.length,
+      addedAt: new Date().toISOString(),
+    });
+  };
+
+  const handleTogglePinCurrentVerseFromHeader = () => {
+    const safeIdx = Math.max(0, Math.min(activeVerseIndex, activeReading.verses.length - 1));
+    const v = activeReading.verses[safeIdx];
+    if (!v) return;
+    const words = v.hebrew.trim().split(/\s+/);
+    const snippet = words.slice(0, 6).join(' ') + (words.length > 6 ? '…' : '');
+    handleTogglePinVerse({
+      id: `${activeReading.id}:${v.chapter}:${v.verse}`,
+      readingId: activeReading.id,
+      readingTitle: activeReading.title,
+      readingHebrewTitle: activeReading.hebrewTitle,
+      book: activeReading.book,
+      sefariaRef: activeReading.sefariaRef,
+      chapter: v.chapter,
+      verse: v.verse,
+      hebrewSnippet: snippet,
+    });
   };
 
   return (
-    <>
+    <I18nProvider
+      lang={settings.language}
+      onChangeLang={(language) => handleUpdateSettings({ language })}
+    >
       <div
         id="app-shell"
+        dir={settings.language === 'he' ? 'rtl' : 'ltr'}
         className="flex min-h-screen flex-col bg-[#FAF7F0] text-[#1C1917] transition-colors dark:bg-[#141311] dark:text-[#F2ECE1]"
       >
         <TopNav
           activeView={activeView}
+          favoritesCount={favorites.length}
+          pinnedCount={pinnedVerses.length}
           onSelectView={setActiveView}
+          onOpenFavorites={() => {
+            setFavoritesDrawerTab('favorites');
+            setShowFavoritesDrawer(true);
+          }}
+          onOpenFeedback={() => setShowFeedbackModal(true)}
+          onOpenShortcuts={() => setShowShortcutsModal(true)}
           onOpenPrint={() => {
             setWholeTorahPrintJob(null);
             setPrintOverrideReading(null);
@@ -657,6 +820,14 @@ export default function App() {
               progress={progress}
               streakDays={streakDays}
               isOnline={isOnline}
+              externalOverlayOpen={
+                showShortcutsModal || showFavoritesDrawer || showFeedbackModal || showPrintModal
+              }
+              onOpenShortcuts={() => setShowShortcutsModal(true)}
+              onOpenFavoritesDrawer={(tab) => {
+                setFavoritesDrawerTab(tab);
+                setShowFavoritesDrawer(true);
+              }}
               onSelectReading={handleSelectReading}
               onOpenBuiltInTorah={handleOpenBuiltInTorah}
               onOpenFavorite={(fav) => void handleOpenFavorite(fav)}
@@ -741,12 +912,12 @@ export default function App() {
           <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-4 px-4 text-xs text-[#696054] sm:flex-row sm:items-center sm:px-6 lg:px-8 dark:text-[#A69C8E]">
             <div>
               <span className="font-display font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                Tikun Korim
+                {t.brand}
               </span>
               <span aria-hidden="true"> · </span>
-              <span>Ashkenazic &amp; Chabad Torah Cantillation Practice Studio</span>
+              <span>{t.footer.tagline}</span>
               <span aria-hidden="true"> · </span>
-              <span>Offline-first for synagogue study</span>
+              <span>{t.footer.offlineNote}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <button
@@ -755,16 +926,16 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:border-[#60A5FA]/40 dark:hover:text-[#60A5FA]"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Offline / Deploy</span>
+                <span>{t.footer.offlineDeploy}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowFeedbackModal(true)}
-                title={`Send feedback to ${FEEDBACK_EMAIL}`}
+                title={`${t.footer.contactFeedback} (${FEEDBACK_EMAIL})`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#1E3A8A]/40 hover:text-[#1E3A8A] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:border-[#60A5FA]/40 dark:hover:text-[#60A5FA]"
               >
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Contact &amp; Feedback</span>
+                <span>{t.footer.contactFeedback}</span>
               </button>
               <PWAInstallButton compact />
             </div>
@@ -775,10 +946,10 @@ export default function App() {
         {!isOnline && (
           <div
             role="status"
-            className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-[#9A6B26]/40 bg-[#FAF7F0] px-3.5 py-2 text-xs font-medium text-[#854D0E] shadow-lg dark:border-[#E2B365]/40 dark:bg-[#1E1C19] dark:text-[#FCD34D]"
+            className="fixed bottom-4 start-4 z-40 flex items-center gap-2 rounded-lg border border-[#9A6B26]/40 bg-[#FAF7F0] px-3.5 py-2 text-xs font-medium text-[#854D0E] shadow-lg dark:border-[#E2B365]/40 dark:bg-[#1E1C19] dark:text-[#FCD34D]"
           >
             <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Offline Mode — All cached readings &amp; trope audio are active.</span>
+            <span>{t.footer.offlineBanner}</span>
           </div>
         )}
 
@@ -786,7 +957,13 @@ export default function App() {
           isOpen={showPrintModal}
           reading={activeReading}
           config={printConfig}
+          isPreparingPrint={isPreparingPrint}
           onChangeConfig={setPrintConfig}
+          onExecutePrint={() => {
+            setWholeTorahPrintJob(null);
+            setPrintOverrideReading(null);
+            launchPrintDialog('sheet');
+          }}
           onClose={() => setShowPrintModal(false)}
           onOpenWholeTorahExport={() => {
             setShowPrintModal(false);
@@ -800,22 +977,44 @@ export default function App() {
           settings={settings}
           onClose={() => setShowFeedbackModal(false)}
         />
+
+        <FavoritesDrawer
+          isOpen={showFavoritesDrawer}
+          initialTab={favoritesDrawerTab}
+          favorites={favorites}
+          pinnedVerses={pinnedVerses}
+          activeReading={activeReading}
+          activeVerseIndex={activeVerseIndex}
+          onToggleFavoriteCurrent={handleToggleFavoriteCurrent}
+          onOpenFavorite={(fav) => void handleOpenFavorite(fav)}
+          onRemoveFavorite={handleToggleFavorite}
+          onTogglePinCurrentVerse={handleTogglePinCurrentVerseFromHeader}
+          onJumpToPin={(pin) => void handleJumpToPinnedVerse(pin)}
+          onUpdatePinNote={handleUpdatePinNote}
+          onRemovePin={handleRemovePinVerse}
+          onClose={() => setShowFavoritesDrawer(false)}
+        />
+
+        <KeyboardShortcutsModal
+          isOpen={showShortcutsModal}
+          onClose={() => setShowShortcutsModal(false)}
+        />
       </div>
 
-      {/* Dedicated Vector Print / PDF Renderer (Hidden on screen, visible in @media print) */}
-      {wholeTorahPrintJob ? (
+      {/* Dedicated Vector Print / PDF Renderer (Mounted ONLY during active print so UI & PDF preview stay fast) */}
+      {activePrintMode === 'whole-torah' && wholeTorahPrintJob ? (
         <PrintWholeTorahSheet
           bundle={wholeTorahPrintJob.bundle}
           options={wholeTorahPrintJob.options}
           settings={settings}
         />
-      ) : (
+      ) : activePrintMode === 'sheet' ? (
         <PrintTikkunSheet
           reading={printOverrideReading ?? activeReading}
           config={printConfig}
           settings={settings}
         />
-      )}
-    </>
+      ) : null}
+    </I18nProvider>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Play, Square, Volume2 } from 'lucide-react';
 import { TROPE_FAMILY_META, TROPES } from '../data/tropes';
+import { useI18n } from '../i18n/I18nContext';
 import { AppSettings, TropeFamily, VocalRegister } from '../types/torah';
 import { tropeAudio } from '../utils/tropeAudio';
 import { SingleTropeContour } from './MelodicContour';
@@ -19,9 +20,16 @@ const FAMILY_FILTERS: Array<{ id: 'all' | TropeFamily; label: string }> = [
 ];
 
 export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpdateSettings }) => {
+  const { t } = useI18n();
   const [familyFilter, setFamilyFilter] = useState<'all' | TropeFamily>('all');
   const [playingTropeId, setPlayingTropeId] = useState<string | null>(null);
   const isDark = settings.theme === 'dark';
+
+  const registerLabels: Record<VocalRegister, string> = {
+    bass: t.studio.bass,
+    baritone: t.studio.baritone,
+    tenor: t.studio.tenor,
+  };
 
   useEffect(() => {
     return () => {
@@ -52,29 +60,31 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
       <div className="mb-8 flex flex-col justify-between gap-6 border-b border-[#E4DCCB] pb-6 lg:flex-row lg:items-end dark:border-[#332E27]">
         <div className="max-w-2xl">
           <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-            Ashkenazic &amp; Chabad Trope Guide
+            {t.views.tropeTitle}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-            Every cantillation mark (<em>ta&apos;am</em>) serves two roles at once: punctuation showing how words group together, and a traditional musical motif. Tap any trope below to hear its offline Chabad/Ashkenazic melody and study its phrasing role.
+            {t.views.tropeSubtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-[#696054] dark:text-[#A69C8E]">Register:</span>
+            <span className="text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
+              {t.views.register}:
+            </span>
             <div className="inline-flex rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]">
               {(['bass', 'baritone', 'tenor'] as VocalRegister[]).map((reg) => (
                 <button
                   key={reg}
                   type="button"
                   onClick={() => onUpdateSettings({ vocalRegister: reg })}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                     settings.vocalRegister === reg
                       ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
                       : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                   }`}
                 >
-                  {reg}
+                  {registerLabels[reg]}
                 </button>
               ))}
             </div>
@@ -85,7 +95,7 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
               htmlFor="guide-tempo"
               className="text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
             >
-              Speed:
+              {t.views.speed}:
             </label>
             <input
               id="guide-tempo"
@@ -146,7 +156,7 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
                   : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
               }`}
             >
-              {f.label}
+              {f.id === 'all' ? t.views.allTropes : f.label}
             </button>
           ))}
         </div>

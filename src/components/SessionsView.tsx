@@ -7,6 +7,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import {
   LayoutMode,
   PracticeMode,
@@ -38,6 +39,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
   onDeleteSession,
   onImportBackup,
 }) => {
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [readingId, setReadingId] = useState(readings[0]?.id ?? '');
   const [startIndex, setStartIndex] = useState(0);
@@ -146,10 +148,10 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              Saved Practice Sessions &amp; Progress
+              {t.views.sessionsTitle}
             </h1>
             <p className="mt-1.5 text-sm text-[#696054] dark:text-[#A69C8E]">
-              Build repeatable daily study routines for Bar Mitzvah prep, Shabbat aliyot, or steady weekly parsha drills.
+              {t.views.sessionsSubtitle}
             </p>
           </div>
 

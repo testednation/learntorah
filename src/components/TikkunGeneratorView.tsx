@@ -10,6 +10,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PARSHA_CATALOG } from '../data/parshaCatalog';
+import { useI18n } from '../i18n/I18nContext';
 import { AppSettings, TorahReading } from '../types/torah';
 import { getCurrentWeeklyParshaInfo } from '../utils/currentParsha';
 import {
@@ -71,6 +72,7 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
   onSaveAndPractice,
   onPrintGenerated,
 }) => {
+  const { t } = useI18n();
   const currentParsha = useMemo(() => getCurrentWeeklyParshaInfo(), []);
   const currentBookKey = useMemo(
     () => getBookMetaByName(currentParsha.primary.book).key,
@@ -307,10 +309,10 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
       <div className="mb-6 flex flex-col justify-between gap-4 border-b border-[#E4DCCB] pb-5 lg:flex-row lg:items-end dark:border-[#332E27]">
         <div>
           <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-            Tikkun Generator (Ish Matzliach Style)
+            {t.views.generatorTitle}
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-            Generate custom side-by-side Tikkun Korim spreads with Sefer Torah Stam script, inline Shva Na / Kamatz Katan / Dagesh Chazak marks, and fine-grained tracking, leading, and spacing controls ready for practice or PDF printing.
+            {t.views.generatorSubtitle}
           </p>
         </div>
 
@@ -332,7 +334,7 @@ export const TikkunGeneratorView: React.FC<TikkunGeneratorViewProps> = ({
             className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#172E6E] disabled:opacity-45 whitespace-nowrap dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            <span>Print / Save PDF</span>
+            <span>{t.printModal.printSavePdf}</span>
           </button>
         </div>
       </div>

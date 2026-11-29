@@ -1,41 +1,60 @@
 import React from 'react';
-import { Printer } from 'lucide-react';
+import { Keyboard, Mail, Printer, Star } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { AppView } from '../types/torah';
+import { LanguageFlagSwitcher } from './LanguageFlagSwitcher';
 
 interface TopNavProps {
   activeView: AppView;
+  favoritesCount: number;
+  pinnedCount: number;
   onSelectView: (view: AppView) => void;
+  onOpenFavorites: () => void;
+  onOpenFeedback: () => void;
+  onOpenShortcuts: () => void;
   onOpenPrint: () => void;
 }
 
-const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
-  { id: 'practice', label: 'Practice' },
-  { id: 'generator', label: 'Generator' },
-  { id: 'tropes', label: 'Trope Guide' },
-  { id: 'library', label: 'Library' },
-  { id: 'sessions', label: 'Sessions' },
-  { id: 'export', label: 'Export' },
-];
+export const TopNav: React.FC<TopNavProps> = ({
+  activeView,
+  favoritesCount,
+  pinnedCount,
+  onSelectView,
+  onOpenFavorites,
+  onOpenFeedback,
+  onOpenShortcuts,
+  onOpenPrint,
+}) => {
+  const { t } = useI18n();
+  const savedTotal = favoritesCount + pinnedCount;
 
-export const TopNav: React.FC<TopNavProps> = ({ activeView, onSelectView, onOpenPrint }) => {
+  const navItems: Array<{ id: AppView; label: string }> = [
+    { id: 'practice', label: t.nav.practice },
+    { id: 'generator', label: t.nav.generator },
+    { id: 'tropes', label: t.nav.tropes },
+    { id: 'library', label: t.nav.library },
+    { id: 'sessions', label: t.nav.sessions },
+    { id: 'export', label: t.nav.export },
+  ];
+
   return (
     <header className="sticky top-0 z-30 border-b border-[#E4DCCB] bg-[#FAF7F0]/95 backdrop-blur-sm dark:border-[#332E27] dark:bg-[#141311]/95">
-      <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
         {/* Zone 1: Single-element Brand Wordmark */}
         <button
           type="button"
           onClick={() => onSelectView('practice')}
           className="font-display text-lg font-semibold tracking-tight text-[#1C1917] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 dark:text-[#F2ECE1] dark:focus-visible:outline-[#60A5FA]"
         >
-          Tikun Korim
+          {t.brand}
         </button>
 
-        {/* Zone 2: 4 Clean Single-Line Navigation Links */}
+        {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
-          aria-label="Primary navigation"
-          className="flex items-center gap-4 overflow-x-auto sm:gap-7"
+          aria-label={t.nav.primaryAria}
+          className="flex items-center gap-4 overflow-x-auto sm:gap-6"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = activeView === item.id;
             return (
               <button
@@ -60,15 +79,64 @@ export const TopNav: React.FC<TopNavProps> = ({ activeView, onSelectView, onOpen
           })}
         </nav>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="shrink-0">
+        {/* Zone 3: Header Shortcuts (Favorites, Feedback, Shortcuts, Language Flag) & Print CTA */}
+        <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
+          <button
+            type="button"
+            onClick={onOpenFavorites}
+            title={t.header.favoritesTitle}
+            aria-label={
+              savedTotal > 0
+                ? `${t.header.favorites} (${savedTotal})`
+                : t.header.favorites
+            }
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-transparent px-2 text-xs font-medium text-[#696054] transition-colors hover:border-[#E4DCCB] hover:bg-[#FFFFFF] hover:text-[#1C1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 dark:text-[#A69C8E] dark:hover:border-[#332E27] dark:hover:bg-[#1E1C19] dark:hover:text-[#F2ECE1] dark:focus-visible:outline-[#60A5FA]"
+          >
+            <Star
+              className={`h-4 w-4 shrink-0 ${
+                savedTotal > 0 ? 'fill-[#9A6B26]/25 text-[#9A6B26] dark:fill-[#E2B365]/25 dark:text-[#E2B365]' : ''
+              }`}
+              aria-hidden="true"
+            />
+            <span className="hidden xl:inline">{t.header.favorites}</span>
+            {savedTotal > 0 && (
+              <span className="font-mono-tabular text-[11px] font-semibold text-[#9A6B26] dark:text-[#E2B365]">
+                {savedTotal}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            title={t.header.feedbackTitle}
+            aria-label={t.header.feedbackTitle}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-transparent px-2 text-xs font-medium text-[#696054] transition-colors hover:border-[#E4DCCB] hover:bg-[#FFFFFF] hover:text-[#1C1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 dark:text-[#A69C8E] dark:hover:border-[#332E27] dark:hover:bg-[#1E1C19] dark:hover:text-[#F2ECE1] dark:focus-visible:outline-[#60A5FA]"
+          >
+            <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">{t.header.feedback}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            title={t.header.shortcutsTitle}
+            aria-label={t.header.shortcutsTitle}
+            className="hidden h-9 items-center gap-1 rounded-lg border border-transparent px-2 text-xs font-medium text-[#696054] transition-colors hover:border-[#E4DCCB] hover:bg-[#FFFFFF] hover:text-[#1C1917] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 md:inline-flex dark:text-[#A69C8E] dark:hover:border-[#332E27] dark:hover:bg-[#1E1C19] dark:hover:text-[#F2ECE1] dark:focus-visible:outline-[#60A5FA]"
+          >
+            <Keyboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <kbd className="font-mono-tabular text-[11px] font-semibold">?</kbd>
+          </button>
+
+          <LanguageFlagSwitcher />
+
           <button
             type="button"
             onClick={onOpenPrint}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#172E6E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#172E6E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] whitespace-nowrap shrink-0 sm:px-3.5 sm:text-sm dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
           >
             <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Print PDF</span>
+            <span className="hidden sm:inline">{t.header.printPdf}</span>
           </button>
         </div>
       </div>

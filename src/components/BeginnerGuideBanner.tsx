@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Check, Compass, EyeOff, GraduationCap, Sparkles, Volume2, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { AppSettings } from '../types/torah';
 import { StepBadge } from './BeginnerTooltip';
 
@@ -130,7 +131,14 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
   onDismiss,
   activePresetNotice,
 }) => {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<'quickstart' | 'glossary'>('quickstart');
+
+  const presetLabels: Record<StudyPresetId, string> = {
+    beginner: t.beginnerGuide.presetBeginner,
+    guided: t.beginnerGuide.presetGuided,
+    scroll_test: t.beginnerGuide.presetScrollTest,
+  };
 
   return (
     <section
@@ -145,11 +153,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
           </div>
           <div>
             <h2 className="font-display text-lg font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              New to Torah Reading? Start Here in 4 Easy Steps
+              {t.beginnerGuide.title}
             </h2>
             <p className="mt-0.5 text-xs text-[#696054] dark:text-[#A69C8E]">
-              Everything in the toolbar and settings is numbered and grouped so you can learn at your own pace. Look for any{' '}
-              <span className="font-semibold text-[#1E3A8A] dark:text-[#60A5FA]">?</span> icon for a plain-English explanation.
+              {t.beginnerGuide.subtitle}
             </p>
           </div>
         </div>
@@ -171,7 +178,7 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
                   : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
               }`}
             >
-              4-Step Guide
+              {t.beginnerGuide.tabGuide}
             </button>
             <button
               type="button"
@@ -184,19 +191,19 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
                   : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
               }`}
             >
-              Terms Glossary
+              {t.beginnerGuide.tabGlossary}
             </button>
           </div>
 
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Hide beginner guide"
-            title="Hide guide (reopen anytime via the Guide button in step 4)"
+            aria-label={t.beginnerGuide.hide}
+            title={t.beginnerGuide.hide}
             className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#696054] transition-colors hover:bg-[#F3EDE1] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#F2ECE1]"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Hide</span>
+            <span>{t.beginnerGuide.hide}</span>
           </button>
         </div>
       </div>
@@ -209,10 +216,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                 <StepBadge step={1} active />
                 <BookOpen className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
-                <span>Pick a Passage</span>
+                <span>{t.beginnerGuide.step1Title}</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                You open automatically on this week&apos;s Parsha. Click <strong>Whole Torah</strong> or an <strong>Aliyah (1–7)</strong> to focus on just one short section.
+                {t.beginnerGuide.step1Desc}
               </p>
             </div>
 
@@ -220,10 +227,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                 <StepBadge step={2} active />
                 <Volume2 className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
-                <span>Click Any Word to Hear It</span>
+                <span>{t.beginnerGuide.step2Title}</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                Read the vocalized <strong>Study</strong> column first. Click any Hebrew word to hear its cantillation melody and see its pronunciation cues on the right.
+                {t.beginnerGuide.step2Desc}
               </p>
             </div>
 
@@ -231,10 +238,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                 <StepBadge step={3} active />
                 <EyeOff className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
-                <span>Test on the Scroll Side</span>
+                <span>{t.beginnerGuide.step3Title}</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                When ready, click <strong>Veil Study</strong> (or press <kbd className="rounded border border-[#E4DCCB] px-1 font-mono-tabular text-[10px] dark:border-[#332E27]">V</kbd>) to blur the vowels and read from the unpointed Sefer Torah column.
+                {t.beginnerGuide.step3Desc}
               </p>
             </div>
 
@@ -242,10 +249,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                 <StepBadge step={4} active />
                 <Compass className="h-3.5 w-3.5 text-[#166534] dark:text-[#4ADE80]" aria-hidden="true" />
-                <span>Pin &amp; Scroll Easily</span>
+                <span>{t.beginnerGuide.step4Title}</span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                Pin tricky verses (<kbd className="rounded border border-[#E4DCCB] px-1 font-mono-tabular text-[10px] dark:border-[#332E27]">P</kbd>) to jump back fast, and use <kbd className="rounded border border-[#E4DCCB] px-1 font-mono-tabular text-[10px] dark:border-[#332E27]">↑</kbd>/<kbd className="rounded border border-[#E4DCCB] px-1 font-mono-tabular text-[10px] dark:border-[#332E27]">↓</kbd> or <kbd className="rounded border border-[#E4DCCB] px-1 font-mono-tabular text-[10px] dark:border-[#332E27]">Space</kbd> to scroll seamlessly.
+                {t.beginnerGuide.step4Desc}
               </p>
             </div>
           </div>
@@ -256,10 +263,10 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
               <Sparkles className="h-4 w-4 shrink-0 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
               <div>
                 <span className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                  One-Click Setup:
+                  {t.beginnerGuide.oneClickSetup}
                 </span>{' '}
                 <span className="text-[#696054] dark:text-[#A69C8E]">
-                  Pick a ready-made preset instead of tweaking individual toggles.
+                  {t.beginnerGuide.oneClickDesc}
                 </span>
               </div>
             </div>
@@ -273,7 +280,7 @@ export const BeginnerGuideBanner: React.FC<BeginnerGuideBannerProps> = ({
                   onClick={() => onApplyPreset(preset.id, preset.settings)}
                   className="inline-flex items-center gap-1 rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:border-[#60A5FA]/50 dark:hover:text-[#60A5FA]"
                 >
-                  <span>{preset.label}</span>
+                  <span>{presetLabels[preset.id]}</span>
                 </button>
               ))}
             </div>

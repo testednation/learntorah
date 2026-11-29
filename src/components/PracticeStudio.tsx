@@ -76,10 +76,11 @@ import {
   parseTorahRef,
   toSimpleHebrewChapter,
 } from '../utils/wholeTorah';
+import { useI18n } from '../i18n/I18nContext';
 import { BeginnerGuideBanner, STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
-import { KeyboardShortcutsModal, KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
+import { KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
 import { SettingsModal } from './SettingsModal';
@@ -114,6 +115,9 @@ interface PracticeStudioProps {
   progress: Record<string, VerseProgress>;
   streakDays: number;
   isOnline: boolean;
+  externalOverlayOpen?: boolean;
+  onOpenShortcuts: () => void;
+  onOpenFavoritesDrawer?: (tab: 'favorites' | 'pins') => void;
   onSelectReading: (readingId: string) => void;
   onOpenBuiltInTorah: (reading: TorahReading) => void;
   onOpenFavorite: (fav: FavoriteItem) => void;
@@ -189,6 +193,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   progress,
   streakDays,
   isOnline,
+  externalOverlayOpen = false,
+  onOpenShortcuts,
+  onOpenFavoritesDrawer,
   onSelectReading,
   onOpenBuiltInTorah,
   onOpenFavorite,
@@ -205,6 +212,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   onRecordPractice,
   onCreateSession,
 }) => {
+  const { t } = useI18n();
   const [selectedWordIndex, setSelectedWordIndex] = useState<number | null>(null);
   const [playingWordIndex, setPlayingWordIndex] = useState<number | null>(null);
   const [isPlayingVerse, setIsPlayingVerse] = useState(false);
@@ -215,7 +223,6 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
 
   // Infinite scroll & progressive rendering state
   const [appendedItems, setAppendedItems] = useState<StreamVerseItem[]>([]);
@@ -726,11 +733,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     ]
   );
 
-  // Global keyboard shortcuts: navigation, playback control, bookmarking, and studio view
+  // Global keyboard shortcuts: navigation, playback control, reading controls, and bookmarking
   const keyboardStateRef = useRef({
     otherModalsOpen: false,
     showPinnedDrawer: false,
-    showShortcutsModal: false,
+    externalOverlayOpen: false,
     layoutMode: settings.layoutMode,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
@@ -739,6 +746,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     streamItems,
     currentVerse,
     veilStudyColumn: settings.veilStudyColumn,
+    colorCodeTropes: settings.colorCodeTropes,
+    clearNikud: settings.clearNikud,
+    hebrewFontScale: settings.hebrewFontScale,
+    syncLeadingWithScale,
     tempo: settings.tempo,
     isPlayingVerse,
     stepVerseByKeyboard,
@@ -754,7 +765,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   keyboardStateRef.current = {
     otherModalsOpen: showSettingsModal || showSaveSessionModal || showWholeTorahModal,
     showPinnedDrawer,
-    showShortcutsModal,
+    externalOverlayOpen,
     layoutMode: settings.layoutMode,
     infiniteScroll: settings.infiniteScroll,
     canInfiniteExtend,
@@ -763,6 +774,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     streamItems,
     currentVerse,
     veilStudyColumn: settings.veilStudyColumn,
+    colorCodeTropes: settings.colorCodeTropes,
+    clearNikud: settings.clearNikud,
+    hebrewFontScale: settings.hebrewFontScale,
+    syncLeadingWithScale,
     tempo: settings.tempo,
     isPlayingVerse,
     stepVerseByKeyboard,
@@ -800,32 +815,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           target.tagName === 'A' ||
           target.getAttribute('role') === 'button');
 
-      // ? -> toggle Keyboard Shortcuts modal (works even when the shortcuts modal is already open)
-      if (key === '?' && !ctx.otherModalsOpen && !ctx.showPinnedDrawer) {
-        e.preventDefault();
-        setShowShortcutsModal((prev) => !prev);
-        return;
-      }
-
-      // B -> toggle Pinned Verses bookmark drawer
-      if (
-        (key === 'b' || key === 'B') &&
-        !isInteractiveTarget &&
-        !ctx.otherModalsOpen &&
-        !ctx.showShortcutsModal
-      ) {
-        e.preventDefault();
-        setShowPinnedDrawer((prev) => !prev);
-        return;
-      }
-
       // Esc -> close any open studio modal/drawer, or stop active cantillation playback
       if (key === 'Escape') {
-        if (ctx.showShortcutsModal) {
-          e.preventDefault();
-          setShowShortcutsModal(false);
-          return;
-        }
+        if (ctx.externalOverlayOpen) return;
         if (ctx.showPinnedDrawer) {
           e.preventDefault();
           setShowPinnedDrawer(false);
@@ -847,7 +839,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         }
       }
 
-      if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.showShortcutsModal) return;
+      if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.externalOverlayOpen) return;
 
       // ArrowDown / j -> next verse (auto-loads next Torah chapter with infinite scroll)
       if (key === 'ArrowDown' || key === 'j' || key === 'J') {
@@ -959,6 +951,43 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       if ((key === 'v' || key === 'V') && ctx.layoutMode === 'tikkun' && !isInteractiveTarget) {
         e.preventDefault();
         ctx.onUpdateSettings({ veilStudyColumn: !ctx.veilStudyColumn });
+        return;
+      }
+
+      // C -> toggle Trope Colors
+      if ((key === 'c' || key === 'C') && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.onUpdateSettings({ colorCodeTropes: !ctx.colorCodeTropes });
+        return;
+      }
+
+      // N -> toggle High-Contrast Nikud
+      if ((key === 'n' || key === 'N') && !isInteractiveTarget) {
+        e.preventDefault();
+        ctx.onUpdateSettings({ clearNikud: !ctx.clearNikud });
+        return;
+      }
+
+      // + / = and - -> scale Hebrew text size
+      if ((key === '+' || key === '=' || key === '-') && !isInteractiveTarget) {
+        e.preventDefault();
+        const delta = key === '-' ? -0.1 : 0.1;
+        const clampedScale = Math.max(
+          0.75,
+          Math.min(1.6, Number((ctx.hebrewFontScale + delta).toFixed(2)))
+        );
+        if (ctx.syncLeadingWithScale) {
+          const syncedLeading = Math.max(
+            1.5,
+            Math.min(2.8, Number((2.2 + (clampedScale - 1.0) * 0.6).toFixed(2)))
+          );
+          ctx.onUpdateSettings({
+            hebrewFontScale: clampedScale,
+            hebrewLeading: syncedLeading,
+          });
+        } else {
+          ctx.onUpdateSettings({ hebrewFontScale: clampedScale });
+        }
       }
     };
 
@@ -1169,7 +1198,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onPinCurrentVerse={() => onTogglePinVerse(buildPinDraftForVerse(currentVerse))}
         onJumpToPin={onJumpToPinnedVerse}
         onRemovePin={onRemovePinVerse}
-        onOpenDrawer={() => setShowPinnedDrawer(true)}
+        onOpenDrawer={() =>
+          onOpenFavoritesDrawer ? onOpenFavoritesDrawer('pins') : setShowPinnedDrawer(true)
+        }
       />
 
       {/* Cantillation Playback Card */}
@@ -1177,10 +1208,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              Cantillation Playback
+              {t.studio.playbackTitle}
             </h3>
             <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
-              Ashkenazic / Chabad offline synth · {currentVerse.chapter}:{currentVerse.verse}
+              Ashkenazic / Chabad · {currentVerse.chapter}:{currentVerse.verse}
             </p>
           </div>
           <span className="font-mono-tabular text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
@@ -1198,12 +1229,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             {isPlayingVerse ? (
               <>
                 <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Stop Verse</span>
+                <span>{t.studio.stopVerse}</span>
               </>
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                <span>Play Verse Tropes</span>
+                <span>{t.studio.playVerse}</span>
               </>
             )}
           </button>
@@ -1219,7 +1250,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             }`}
           >
             <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{loopVerse ? 'Loop On' : 'Loop'}</span>
+            <span>{loopVerse ? t.studio.loopOn : t.studio.loop}</span>
           </button>
         </div>
 
@@ -1227,10 +1258,16 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         <div className="mt-4 space-y-1.5">
           <div className="flex items-center justify-between text-xs">
             <label htmlFor="tempo-slider" className="font-medium text-[#696054] dark:text-[#A69C8E]">
-              Tempo Pace
+              {t.studio.tempoPace}
             </label>
             <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-              {settings.tempo.toFixed(1)}x ({settings.tempo < 0.85 ? 'Slow' : settings.tempo > 1.15 ? 'Brisk' : 'Steady'})
+              {settings.tempo.toFixed(1)}x (
+              {settings.tempo < 0.85
+                ? t.studio.slow
+                : settings.tempo > 1.15
+                  ? t.studio.brisk
+                  : t.studio.steady}
+              )
             </span>
           </div>
           <input
@@ -1253,7 +1290,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         {/* Vocal Register Selector */}
         <div className="mt-4">
           <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
-            Vocal Register
+            {t.studio.vocalRegister}
           </span>
           <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
             {(['bass', 'baritone', 'tenor'] as VocalRegister[]).map((reg) => (
@@ -1261,13 +1298,17 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 key={reg}
                 type="button"
                 onClick={() => onUpdateSettings({ vocalRegister: reg })}
-                className={`rounded-md py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   settings.vocalRegister === reg
                     ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
                     : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                 }`}
               >
-                {reg}
+                {reg === 'bass'
+                  ? t.studio.bass
+                  : reg === 'baritone'
+                    ? t.studio.baritone
+                    : t.studio.tenor}
               </button>
             ))}
           </div>
@@ -1284,10 +1325,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              Trope &amp; Word Inspector
+              {t.studio.inspectorTitle}
             </h3>
             <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
-              Click any Hebrew word to hear its melody &amp; rules
+              {t.studio.inspectorSubtitle}
             </p>
           </div>
           {inspectedWord && (
@@ -1297,7 +1338,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#60A5FA] dark:hover:bg-[#26231F]"
             >
               <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Hear Word</span>
+              <span>{t.studio.hearWord}</span>
             </button>
           )}
         </div>
@@ -1411,16 +1452,24 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-            Verse Mastery ({currentVerse.chapter}:{currentVerse.verse})
+            {t.studio.masteryTitle} ({currentVerse.chapter}:{currentVerse.verse})
           </h3>
           <span className="font-mono-tabular text-xs text-[#696054] dark:text-[#A69C8E]">
-            {progress[currentVerseKey]?.practiceCount ?? 0} reps
+            {progress[currentVerseKey]?.practiceCount ?? 0} {t.studio.reps}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {MASTERY_OPTIONS.map((opt) => {
             const Icon = opt.icon;
             const active = currentMastery === opt.id;
+            const localizedLabel =
+              opt.id === 'not_started'
+                ? t.studio.masteryNew
+                : opt.id === 'learning'
+                  ? t.studio.masteryLearning
+                  : opt.id === 'review'
+                    ? t.studio.masteryReview
+                    : t.studio.masteryMastered;
             return (
               <button
                 key={opt.id}
@@ -1433,7 +1482,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{opt.label}</span>
+                <span>{localizedLabel}</span>
               </button>
             );
           })}
@@ -1442,16 +1491,16 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
       {/* Inline Settings Section — Numbered Collapsible Groups for Calm Beginner Navigation */}
       <section
-        aria-label="Settings"
+        aria-label={t.settingsModal.title}
         className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              Customize Studio
+              {t.studio.customizeTitle}
             </h3>
             <p className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-              Grouped into 4 numbered sections — click any group to expand
+              {t.studio.customizeSubtitle}
             </p>
           </div>
           <button
@@ -1459,7 +1508,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             onClick={() => setShowSettingsModal(true)}
             className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
           >
-            All Settings
+            {t.studio.allSettings}
           </button>
         </div>
 
@@ -1472,13 +1521,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               onClick={() =>
                 setOpenSettingsGroup((prev) => (prev === 'script' ? null : 'script'))
               }
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-start transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
             >
               <span className="flex items-center gap-2">
                 <StepBadge step={1} active={openSettingsGroup === 'script'} />
                 <span>
                   <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    Script &amp; Letter Clarity
+                    {t.studio.group1Title}
                   </span>
                   <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
                     {getScrollFontLabel(settings.scrollFont)} · Bet/Vet · Nikud
@@ -1727,7 +1776,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <StepBadge step={2} active={openSettingsGroup === 'aids'} />
                 <span>
                   <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    Study Marks &amp; Guidance
+                    {t.studio.group2Title}
                   </span>
                   <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
                     Trope colors · Ish Matzliach · Aliyot · English
@@ -1836,7 +1885,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <StepBadge step={3} active={openSettingsGroup === 'layout'} />
                 <span>
                   <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    Page Layout &amp; Scrolling
+                    {t.studio.group3Title}
                   </span>
                   <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
                     Columns · Boxes · Justify · Infinite Scroll
@@ -1947,7 +1996,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <StepBadge step={4} active={openSettingsGroup === 'spacing'} />
                 <span>
                   <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    Text Size &amp; Fine Spacing
+                    {t.studio.group4Title}
                   </span>
                   <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
                     {Math.round(settings.hebrewFontScale * 100)}% size · {settings.hebrewLeading.toFixed(1)}× lines
@@ -2123,7 +2172,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
                 <StepBadge step={1} active />
-                <span>Choose Reading</span>
+                <span>{t.studio.step1}</span>
                 <BeginnerTooltip
                   title="Step 1: Choose Your Reading"
                   content="Pick any saved reading from the dropdown, or click Whole Torah to browse all 5 books, 54 Parshiyot, and 378 Aliyot offline."
@@ -2139,7 +2188,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <div className="min-w-[125px] flex-1">
                 <label htmlFor="active-reading-select" className="sr-only">
-                  Select Torah Reading
+                  {t.studio.step1}
                 </label>
                 <select
                   id="active-reading-select"
@@ -2161,7 +2210,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 className="inline-flex items-center gap-1 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
               >
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Whole Torah</span>
+                <span>{t.studio.wholeTorah}</span>
               </button>
 
               <button
@@ -2210,7 +2259,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   className="inline-flex items-center gap-1 rounded-lg border border-[#9A6B26]/40 bg-[#9A6B26]/10 px-2 py-1.5 text-xs font-medium text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/40 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]"
                 >
                   <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>This Week</span>
+                  <span>{t.studio.thisWeek}</span>
                 </button>
               )}
             </div>
@@ -2220,7 +2269,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           <div className="rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/55 p-2.5 xl:col-span-3 dark:border-[#332E27] dark:bg-[#141311]/55">
             <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
               <StepBadge step={2} active />
-              <span>Practice Mode</span>
+              <span>{t.studio.step2}</span>
               <BeginnerTooltip
                 title="Step 2: How You Practice"
                 content="Tikkun shows vocalized Study text beside the unpointed Torah Scroll. Focus zooms into one verse at a time. Full → Trope → Vowels → Scroll gradually removes training wheels."
@@ -2232,13 +2281,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <div
                 role="group"
-                aria-label="Practice layout mode"
+                aria-label={t.studio.step2}
                 className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
               >
                 {(
                   [
-                    { id: 'tikkun' as LayoutMode, label: 'Tikkun', title: 'Two-Column Tikkun Korim side-by-side view' },
-                    { id: 'focus' as LayoutMode, label: 'Focus', title: 'Verse-by-verse single-verse zoom view' },
+                    { id: 'tikkun' as LayoutMode, label: t.studio.tikkun, title: 'Two-Column Tikkun Korim side-by-side view' },
+                    { id: 'focus' as LayoutMode, label: t.studio.focus, title: 'Verse-by-verse single-verse zoom view' },
                   ] as const
                 ).map((mode) => (
                   <button
@@ -2262,29 +2311,39 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 aria-label="Guidance visibility preset"
                 className="inline-flex items-center rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
               >
-                {PRACTICE_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    title={
-                      m.id === 'full'
-                        ? 'Show both vowels (nikud) and cantillation marks (tropes)'
-                        : m.id === 'trope'
-                          ? 'Show melody marks only (hide vowels)'
-                          : m.id === 'vowels'
-                            ? 'Show vowels only (hide melody marks)'
-                            : 'Hide all marks like a real Sefer Torah'
-                    }
-                    onClick={() => onUpdateSettings({ practiceMode: m.id })}
-                    className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      settings.practiceMode === m.id
-                        ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+                {PRACTICE_MODES.map((m) => {
+                  const localizedModeLabel =
+                    m.id === 'full'
+                      ? t.studio.fullStudy
+                      : m.id === 'trope'
+                        ? t.studio.tropeOnly
+                        : m.id === 'vowels'
+                          ? t.studio.vowelsOnly
+                          : t.studio.seferTorah;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      title={
+                        m.id === 'full'
+                          ? 'Show both vowels (nikud) and cantillation marks (tropes)'
+                          : m.id === 'trope'
+                            ? 'Show melody marks only (hide vowels)'
+                            : m.id === 'vowels'
+                              ? 'Show vowels only (hide melody marks)'
+                              : 'Hide all marks like a real Sefer Torah'
+                      }
+                      onClick={() => onUpdateSettings({ practiceMode: m.id })}
+                      className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        settings.practiceMode === m.id
+                          ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                          : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                      }`}
+                    >
+                      {localizedModeLabel}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -2294,7 +2353,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="mb-2 flex items-center justify-between gap-1.5 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
               <span className="inline-flex items-center gap-1.5">
                 <StepBadge step={3} active />
-                <span>Script &amp; Clarity</span>
+                <span>{t.studio.step3}</span>
                 <BeginnerTooltip
                   title="Step 3: Pick Your Script & Text Size"
                   content="Switch between 9 Hebrew fonts (including Clear Nikud for beginners, Ashkenaz, Arizal, Sepharadi, and Yemenite) and adjust letter size with A-/A+."
@@ -2313,7 +2372,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 }`}
               >
                 <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-                <span>{showMoreToolbarOptions ? 'Hide More' : 'More'}</span>
+                <span>{showMoreToolbarOptions ? t.studio.hideMore : t.studio.more}</span>
               </button>
             </div>
 
@@ -2333,11 +2392,14 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               </select>
 
               {/* Font Scale Stepper */}
-              <div className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#1E1C19]">
+              <div
+                dir="ltr"
+                className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#1E1C19]"
+              >
                 <button
                   type="button"
                   aria-label="Decrease Hebrew text size"
-                  title="Make Hebrew text smaller"
+                  title="Make Hebrew text smaller (-)"
                   onClick={() => handleDynamicScaleChange(settings.hebrewFontScale - 0.1)}
                   className="px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
                 >
@@ -2349,7 +2411,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <button
                   type="button"
                   aria-label="Increase Hebrew text size"
-                  title="Make Hebrew text larger"
+                  title="Make Hebrew text larger (+)"
                   onClick={() => handleDynamicScaleChange(settings.hebrewFontScale + 0.1)}
                   className="px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
                 >
@@ -2364,8 +2426,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 aria-pressed={settings.clearNikud}
                 title={
                   settings.clearNikud
-                    ? `High-Contrast Nikud is ON (${activeNikudStyleMeta.label}) — click to turn off`
-                    : 'Turn ON High-Contrast Nikud to make vowel dots, dagesh, and tropes stand out sharply'
+                    ? `High-Contrast Nikud is ON (${activeNikudStyleMeta.label}) — press N to toggle`
+                    : 'Turn ON High-Contrast Nikud (N)'
                 }
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   settings.clearNikud
@@ -2374,7 +2436,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 }`}
               >
                 <Contrast className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Nikud+</span>
+                <span>{t.studio.nikudPlus}</span>
               </button>
             </div>
           </div>
@@ -2384,14 +2446,14 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="mb-2 flex items-center justify-between gap-1 text-[11px] font-semibold tracking-wide text-[#696054] dark:text-[#A69C8E]">
               <span className="inline-flex items-center gap-1.5">
                 <StepBadge step={4} active />
-                <span>Tools &amp; Help</span>
+                <span>{t.studio.step4}</span>
               </span>
               {lastAutosavedAt && (
                 <span
                   className="text-[10px] font-normal text-[#696054] dark:text-[#A69C8E]"
                   title={`Autosaved at ${new Date(lastAutosavedAt).toLocaleTimeString()}`}
                 >
-                  Saved
+                  {t.studio.saved}
                 </span>
               )}
             </div>
@@ -2399,9 +2461,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setShowPinnedDrawer(true)}
-                title="Jump to your pinned verses (press P to pin the active verse)"
-                aria-label={`Open pinned verses (${pinnedVerses.length} saved)`}
+                onClick={() =>
+                  onOpenFavoritesDrawer
+                    ? onOpenFavoritesDrawer('pins')
+                    : setShowPinnedDrawer(true)
+                }
+                title="Jump to your pinned verses (press P to pin, B to open)"
+                aria-label={`${t.studio.pins} (${pinnedVerses.length})`}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   pinnedVerses.length > 0
                     ? 'border-[#9A6B26]/50 bg-[#9A6B26]/10 text-[#854D0E] hover:bg-[#9A6B26]/18 dark:border-[#E2B365]/50 dark:bg-[#E2B365]/15 dark:text-[#FCD34D]'
@@ -2412,9 +2478,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   className={`h-3.5 w-3.5 ${pinnedVerses.length > 0 ? 'fill-current' : ''}`}
                   aria-hidden="true"
                 />
-                <span>Pins</span>
+                <span>{t.studio.pins}</span>
                 {pinnedVerses.length > 0 && (
-                  <span className="rounded bg-[#FFFFFF]/80 px-1 font-mono-tabular text-[10px] font-semibold dark:bg-[#141311]/70">
+                  <span className="font-mono-tabular text-[11px] font-semibold">
                     {pinnedVerses.length}
                   </span>
                 )}
@@ -2423,7 +2489,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(true)}
-                title="Open all numbered settings & quick presets"
+                title={t.settingsModal.title}
+                aria-label={t.settingsModal.title}
                 className="inline-flex items-center justify-center rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] p-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] shrink-0 dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
               >
                 <Settings className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2433,7 +2500,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 type="button"
                 onClick={handleToggleGuide}
                 aria-pressed={showBeginnerGuide}
-                title="Show or hide the 4-Step Beginner Guide & Hebrew Glossary"
+                title={t.beginnerGuide.title}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   showBeginnerGuide
                     ? 'border-[#1E3A8A]/45 bg-[#1E3A8A]/10 text-[#1E3A8A] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]'
@@ -2441,11 +2508,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 }`}
               >
                 <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Guide</span>
+                <span>{t.studio.guide}</span>
               </button>
 
               <KeyboardShortcutsTrigger
-                onOpenModal={() => setShowShortcutsModal(true)}
+                onOpenModal={onOpenShortcuts}
                 variant="toolbar"
                 align="right"
               />
@@ -2458,21 +2525,21 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E4DCCB] pt-3 dark:border-[#332E27]">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-[#696054] dark:text-[#A69C8E]">
-                Quick Aids:
+                {t.studio.quickAids}
               </span>
 
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes })}
                 aria-pressed={settings.colorCodeTropes}
-                title="Color-code words by cantillation pause strength (Major Stop, Mid-Verse, Sub-Clause, Connector)"
+                title="Color-code words by cantillation pause strength (C)"
                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   settings.colorCodeTropes
                     ? 'border-[#1E3A8A]/40 bg-[#1E3A8A]/8 text-[#1E3A8A] dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD]'
                     : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
                 }`}
               >
-                Trope Colors
+                {t.studio.tropeColors}
               </button>
 
               <button
@@ -2481,7 +2548,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
                 }
                 aria-pressed={settings.highlightBegedkefet}
-                title="Highlight dotted Begedkefet letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ) so they stand out from Vet, Chaf, Fey, Sav"
+                title="Highlight dotted Begedkefet letters (Bet בּ, Kaf כּ, Pey פּ, Tav תּ)"
                 className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   settings.highlightBegedkefet
                     ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
@@ -2491,7 +2558,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 <span dir="rtl" className="font-hebrew-study-classic text-sm leading-none">
                   בּ/ב
                 </span>{' '}
-                <span>Bet/Vet</span>
+                <span>{t.studio.betVet}</span>
               </button>
 
               <div
@@ -2532,7 +2599,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
               >
                 <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Save Session</span>
+                <span>{t.studio.saveSession}</span>
               </button>
 
               <button
@@ -2549,7 +2616,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 }`}
               >
                 <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{settings.synagogueOfflineMode ? 'Shul Offline' : 'Offline Mode'}</span>
+                <span>
+                  {settings.synagogueOfflineMode ? t.studio.shulOffline : t.studio.offlineMode}
+                </span>
               </button>
 
               <button
@@ -2563,12 +2632,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 {settings.theme === 'dark' ? (
                   <>
                     <Sun className="h-3.5 w-3.5 text-[#E2B365]" aria-hidden="true" />
-                    <span>Parchment</span>
+                    <span>{t.studio.parchment}</span>
                   </>
                 ) : (
                   <>
                     <Moon className="h-3.5 w-3.5 text-[#1E3A8A]" aria-hidden="true" />
-                    <span>Dark</span>
+                    <span>{t.studio.dark}</span>
                   </>
                 )}
               </button>
@@ -2580,11 +2649,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         {rangeLimit && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4DCCB] pt-3 text-xs text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
             <div>
-              Active Session:{' '}
+              {t.studio.activeSession}{' '}
               <strong className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                 {activeSessionName || 'Custom Range'}
               </strong>{' '}
-              · Practicing verses {activeReading.verses[visibleStart]?.chapter}:
+              · {activeReading.verses[visibleStart]?.chapter}:
               {activeReading.verses[visibleStart]?.verse}–{activeReading.verses[visibleEnd]?.chapter}:
               {activeReading.verses[visibleEnd]?.verse}
             </div>
@@ -2594,7 +2663,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               className="inline-flex items-center gap-1 font-medium text-[#1E3A8A] hover:underline dark:text-[#60A5FA]"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span>Show Full Reading</span>
+              <span>{t.studio.showFullReading}</span>
             </button>
           </div>
         )}
@@ -2644,7 +2713,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     }`}
                   >
                     <AlignJustify className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{settings.hideVerseBoxes ? 'Show Boxes' : 'Remove Boxes'}</span>
+                    <span>
+                      {settings.hideVerseBoxes ? t.studio.showBoxes : t.studio.removeBoxes}
+                    </span>
                   </button>
 
                   <button
@@ -2660,7 +2731,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     }`}
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Switch Columns</span>
+                    <span>{t.studio.switchColumns}</span>
                   </button>
 
                   {isTorahBook(activeReading.book) && !rangeLimit && (
@@ -2678,7 +2749,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       }`}
                     >
                       <InfinityIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Infinite Scroll</span>
+                      <span>{t.studio.infiniteScroll}</span>
                     </button>
                   )}
 
@@ -2687,7 +2758,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     onClick={() =>
                       onUpdateSettings({ veilStudyColumn: !settings.veilStudyColumn })
                     }
-                    title="Softly blur the vocalized Study column so you can test reading from the unpointed Sefer Torah scroll (click any word to peek, or press V)"
+                    title="Softly blur the vocalized Study column (V)"
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       settings.veilStudyColumn
                         ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white dark:border-[#60A5FA] dark:bg-[#60A5FA] dark:text-[#141311]'
@@ -2697,12 +2768,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     {settings.veilStudyColumn ? (
                       <>
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Reveal Study</span>
+                        <span>{t.studio.revealStudy}</span>
                       </>
                     ) : (
                       <>
                         <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Veil Study</span>
+                        <span>{t.studio.veilStudy}</span>
                       </>
                     )}
                   </button>
@@ -2799,7 +2870,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       className="inline-flex shrink-0 items-center gap-1 font-medium text-[#1C1917] dark:text-[#F2ECE1]"
                     >
                       <Type className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
-                      <span>Size</span>
+                      <span>{t.studio.size}</span>
                     </label>
                     <input
                       id="tikkun-inline-font-scale"
@@ -2809,10 +2880,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       step={0.05}
                       value={settings.hebrewFontScale}
                       onChange={(e) => handleDynamicScaleChange(Number(e.target.value))}
-                      aria-label="Scale Hebrew font size"
+                      aria-label={t.studio.size}
                       className="h-1.5 flex-1 cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
                     />
-                    <span className="w-[74px] shrink-0 text-right font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    <span className="w-[74px] shrink-0 text-end font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
                       {Math.round(settings.hebrewFontScale * 100)}% · {tikkunFontPx}px
                     </span>
                   </div>
@@ -2824,7 +2895,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       className="inline-flex shrink-0 items-center gap-1 font-medium text-[#1C1917] dark:text-[#F2ECE1]"
                     >
                       <MoveVertical className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
-                      <span>Line Height</span>
+                      <span>{t.studio.lineHeight}</span>
                     </label>
                     <input
                       id="tikkun-inline-line-height"
@@ -2837,10 +2908,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         setSyncLeadingWithScale(false);
                         onUpdateSettings({ hebrewLeading: Number(e.target.value) });
                       }}
-                      aria-label="Adjust Hebrew line height"
+                      aria-label={t.studio.lineHeight}
                       className="h-1.5 flex-1 cursor-pointer accent-[#9A6B26] dark:accent-[#E2B365]"
                     />
-                    <span className="w-10 shrink-0 text-right font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    <span className="w-10 shrink-0 text-end font-mono-tabular text-[11px] text-[#696054] dark:text-[#A69C8E]">
                       {settings.hebrewLeading.toFixed(2)}×
                     </span>
                   </div>
@@ -2848,7 +2919,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
                 <div className="flex items-center gap-2 self-end sm:self-auto">
                   <KeyboardShortcutsTrigger
-                    onOpenModal={() => setShowShortcutsModal(true)}
+                    onOpenModal={onOpenShortcuts}
                     variant="inline"
                     align="right"
                   />
@@ -2870,12 +2941,12 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     {syncLeadingWithScale ? (
                       <>
                         <Link2 className="h-3 w-3" aria-hidden="true" />
-                        <span>Synced</span>
+                        <span>{t.studio.synced}</span>
                       </>
                     ) : (
                       <>
                         <Unlink className="h-3 w-3" aria-hidden="true" />
-                        <span>Manual</span>
+                        <span>{t.studio.manual}</span>
                       </>
                     )}
                   </button>
@@ -2890,7 +2961,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       className="inline-flex items-center gap-1 rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#696054] transition-colors hover:text-[#1C1917] whitespace-nowrap dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                      <span>Reset</span>
+                      <span>{t.studio.reset}</span>
                     </button>
                   )}
                 </div>
@@ -2908,7 +2979,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#696054] dark:text-[#A69C8E]">
                     <span className="inline-flex items-center gap-1 font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
                       <Contrast className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
-                      <span>High-Contrast Nikud:</span>
+                      <span>{t.studio.highContrastNikud}</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span
@@ -2916,7 +2987,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         style={{ backgroundColor: activeNikudSwatches.letter }}
                         aria-hidden="true"
                       />
-                      <span>Letters</span>
+                      <span>{t.studio.letters}</span>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.vowel }}>
@@ -2925,7 +2996,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         style={{ backgroundColor: activeNikudSwatches.vowel }}
                         aria-hidden="true"
                       />
-                      <span>Vowels (Nikud)</span>
+                      <span>{t.studio.vowels}</span>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.dagesh }}>
@@ -2934,7 +3005,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         style={{ backgroundColor: activeNikudSwatches.dagesh }}
                         aria-hidden="true"
                       />
-                      <span>Dagesh / Shin-Sin</span>
+                      <span>{t.studio.dagesh}</span>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeNikudSwatches.trope }}>
@@ -2943,7 +3014,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         style={{ backgroundColor: activeNikudSwatches.trope }}
                         aria-hidden="true"
                       />
-                      <span>Tropes</span>
+                      <span>{t.studio.tropes}</span>
                     </span>
                   </div>
 
@@ -2971,8 +3042,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
 
-              {/* Column Headings (symmetric 1fr-auto-1fr matching verse rows below) */}
+              {/* Column Headings (symmetric 1fr-auto-1fr matching verse rows below; dir=ltr preserves physical left/right Tikkun columns in Hebrew RTL UI) */}
               <div
+                dir="ltr"
                 className={`grid grid-cols-1 border-b border-[#E4DCCB] text-xs font-medium text-[#696054] md:grid-cols-[1fr_auto_1fr] dark:border-[#332E27] dark:text-[#A69C8E] ${
                   settings.hideVerseBoxes
                     ? 'bg-transparent'
@@ -2989,7 +3061,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       <span className="inline-flex items-center gap-1.5">
                         <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>
-                          Sefer Torah Scroll ({getScrollFontLabel(settings.scrollFont)})
+                          {t.studio.seferTorahScroll} ({getScrollFontLabel(settings.scrollFont)})
                         </span>
                       </span>
                       <span className={`${scrollFontClass} text-sm`} dir="rtl">
@@ -3010,9 +3082,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         settings.hideVerseBoxes ? 'px-2' : 'px-5'
                       }`}
                     >
-                      <span>
-                        Study Column ({PRACTICE_MODES.find((m) => m.id === settings.practiceMode)?.label})
-                      </span>
+                      <span>{t.studio.studyColumn}</span>
                       <span className={`${studyFontClass} text-sm`} dir="rtl">
                         ניקוד וטעמים
                       </span>
@@ -3025,9 +3095,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         settings.hideVerseBoxes ? 'px-2' : 'px-5'
                       }`}
                     >
-                      <span>
-                        Study Column ({PRACTICE_MODES.find((m) => m.id === settings.practiceMode)?.label})
-                      </span>
+                      <span>{t.studio.studyColumn}</span>
                       <span className={`${studyFontClass} text-sm`} dir="rtl">
                         ניקוד וטעמים
                       </span>
@@ -3049,7 +3117,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       <span className="inline-flex items-center gap-1.5">
                         <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>
-                          Sefer Torah Scroll ({getScrollFontLabel(settings.scrollFont)})
+                          {t.studio.seferTorahScroll} ({getScrollFontLabel(settings.scrollFont)})
                         </span>
                       </span>
                       <span className={`${scrollFontClass} text-sm`} dir="rtl">
@@ -3491,6 +3559,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
                       <div
                         id={`verse-row-${verse.streamIndex}`}
+                        dir="ltr"
                         onClick={() => selectStreamItem(verse)}
                         className={`group/verse grid cursor-pointer grid-cols-1 transition-colors md:grid-cols-[1fr_auto_1fr] ${
                           isActiveVerse
@@ -4244,10 +4313,6 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onUpdatePinNote={onUpdatePinNote}
         onRemovePin={onRemovePinVerse}
         onClose={() => setShowPinnedDrawer(false)}
-      />
-      <KeyboardShortcutsModal
-        isOpen={showShortcutsModal}
-        onClose={() => setShowShortcutsModal(false)}
       />
     </div>
   );

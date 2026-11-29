@@ -31,6 +31,7 @@ export interface StoredRecording {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
+  language: 'en',
   synagogueOfflineMode: false,
   layoutMode: 'tikkun',
   practiceMode: 'full',
@@ -59,6 +60,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const VALID_NIKUD_STYLES = new Set(['vivid', 'cobalt', 'extra-clear', 'monochrome']);
+const VALID_UI_LANGUAGES = new Set(['en', 'he', 'es', 'ru', 'fr']);
 
 export function loadSettings(): AppSettings {
   try {
@@ -70,6 +72,9 @@ export function loadSettings(): AppSettings {
     }
     if (!VALID_NIKUD_STYLES.has(merged.nikudContrastStyle)) {
       merged.nikudContrastStyle = DEFAULT_SETTINGS.nikudContrastStyle;
+    }
+    if (!VALID_UI_LANGUAGES.has(merged.language)) {
+      merged.language = DEFAULT_SETTINGS.language;
     }
     return merged;
   } catch {

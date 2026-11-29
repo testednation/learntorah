@@ -11,6 +11,7 @@ import {
   Printer,
   Rocket,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { AppSettings, ScrollFont, TorahReading } from '../types/torah';
 import { SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
 import {
@@ -36,6 +37,7 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
   settings,
   onTriggerWholeTorahPdf,
 }) => {
+  const { t } = useI18n();
   const [scope, setScope] = useState<ExportScope>('whole-torah');
   const [scrollFont, setScrollFont] = useState<ScrollFont>(settings.scrollFont);
   const [layout, setLayout] = useState<'tikkun' | 'study'>('tikkun');
@@ -145,10 +147,10 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
       {/* Page Header */}
       <div className="border-b border-[#E4DCCB] pb-5 dark:border-[#332E27]">
         <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-          Export Whole Torah, Offline Bundle &amp; Deploy
+          {t.views.exportTitle}
         </h1>
         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-          Download the complete 5-book Torah (54 Parshiyot, 378 Aliyot, 5,846 verses) as a vector PDF, an EPUB e-book with embedded Hebrew fonts, a single-file offline HTML reader, or a static site ZIP ready to deploy to Vercel, Netlify, Cloudflare Pages, or GitHub Pages.
+          {t.views.exportSubtitle}
         </p>
       </div>
 
@@ -351,7 +353,10 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
                 </div>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-                Typesets a complete printable edition with cover page, Parsha index, page breaks per Parsha, and Aliyah headers. Choose <strong>&ldquo;Save as PDF&rdquo;</strong> in the print dialog for a crisp offline PDF.
+                Typesets a lightweight fixed-table printable edition with cover page, Parsha index, page breaks per Parsha, and Aliyah headers. Choose <strong>&ldquo;Save as PDF&rdquo;</strong> in the print dialog.
+                {scope === 'whole-torah'
+                  ? ' Tip: Selecting a single Sefer (e.g., Bereshit) opens print preview in ~1 second; all 5 books (~450 pages) may take a few seconds to paginate.'
+                  : ''}
               </p>
             </div>
             <button
