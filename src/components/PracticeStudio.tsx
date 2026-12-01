@@ -289,7 +289,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [showMoreToolbarOptions, setShowMoreToolbarOptions] = useState(false);
   const [openSettingsGroup, setOpenSettingsGroup] = useState<
     'script' | 'aids' | 'layout' | 'spacing' | null
-  >('script');
+  >(null);
 
   const handleDismissGuide = () => {
     setShowBeginnerGuide(false);
@@ -1693,668 +1693,6 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
         )}
       </section>
-
-      {/* Inline Settings Section — Numbered Collapsible Groups for Calm Beginner Navigation */}
-      <section
-        aria-label={t.settingsModal.title}
-        className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]"
-      >
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-base font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-              {t.studio.customizeTitle}
-            </h3>
-            <p className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-              {t.studio.customizeSubtitle}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSettingsModal(true)}
-            className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
-          >
-            {t.studio.allSettings}
-          </button>
-        </div>
-
-        <div className="space-y-2">
-          {/* Group 1: Script & Letter Clarity */}
-          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
-            <button
-              type="button"
-              aria-expanded={openSettingsGroup === 'script'}
-              onClick={() =>
-                setOpenSettingsGroup((prev) => (prev === 'script' ? null : 'script'))
-              }
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-start transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
-            >
-              <span className="flex items-center gap-2">
-                <StepBadge step={1} active={openSettingsGroup === 'script'} />
-                <span>
-                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    {t.studio.group1Title}
-                  </span>
-                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                    {getScrollFontLabel(settings.scrollFont)} · Bet/Vet · Nikud
-                  </span>
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
-                  openSettingsGroup === 'script' ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {openSettingsGroup === 'script' && (
-              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
-                {/* Script Font Selector (9 Scripts) */}
-                <div className="space-y-2 py-2 first:pt-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <label
-                        htmlFor="practice-setting-stam"
-                        className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
-                      >
-                        Hebrew Script Font
-                      </label>
-                      <BeginnerTooltip
-                        title="Hebrew Script Styles"
-                        content="Stam fonts look like a real handwritten Torah scroll. Choose Clear Nikud (Frank) if you are just learning to recognize letters and vowels."
-                        align="left"
-                      />
-                    </div>
-                    <button
-                      id="practice-setting-stam"
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.useStamFont}
-                      onClick={() => {
-                        const next = !settings.useStamFont;
-                        onUpdateSettings({
-                          useStamFont: next,
-                          scrollFont: next ? 'stam' : 'classic',
-                        });
-                      }}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
-                        settings.useStamFont
-                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                      }`}
-                    >
-                      <span className="sr-only">Toggle Stam font</span>
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                          settings.useStamFont ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
-                    {SCROLL_FONT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        title={opt.description}
-                        onClick={() => handleSelectScriptFont(opt.id)}
-                        className={`flex flex-col items-center rounded-md px-1 py-1 text-center transition-colors ${
-                          settings.scrollFont === opt.id
-                            ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                            : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                        }`}
-                      >
-                        <span
-                          dir="rtl"
-                          className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
-                        >
-                          {opt.hebrewSample}
-                        </span>
-                        <span className="mt-0.5 text-[10px] font-medium leading-tight whitespace-nowrap">
-                          {opt.shortLabel}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Bet / Vet & Dagesh Letter Clarity Toggle */}
-                <div className="flex items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <div className="flex items-center gap-1">
-                      <label
-                        htmlFor="practice-setting-begedkefet"
-                        className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                      >
-                        Bet / Vet &amp; Dagesh Clarity
-                      </label>
-                      <BeginnerTooltip
-                        title="Bet (בּ) vs. Vet (ב)"
-                        content="Softly highlights dotted letters (Bet, Kaf, Pey, Tav) so you can tell at a glance whether to pronounce 'b' vs 'v' or 'p' vs 'f'."
-                        align="left"
-                      />
-                    </div>
-                    <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                      Highlight dotted בּ, כּ, פּ, תּ vs soft ב, כ, פ, ת
-                    </span>
-                  </div>
-                  <button
-                    id="practice-setting-begedkefet"
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.highlightBegedkefet}
-                    onClick={() =>
-                      onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
-                    }
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                      settings.highlightBegedkefet
-                        ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                        : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                    }`}
-                  >
-                    <span className="sr-only">Toggle Bet / Vet clarity</span>
-                    <span
-                      aria-hidden="true"
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                        settings.highlightBegedkefet ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* High-Contrast Nikud Toggle + 4-Style Contrast Palette Picker */}
-                <div className="space-y-2.5 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <label
-                        htmlFor="practice-setting-clear-nikud"
-                        className="block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                      >
-                        High-Contrast Nikud
-                      </label>
-                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                        Separates vowels, dagesh &amp; tropes in stark high-contrast ink
-                      </span>
-                    </div>
-                    <button
-                      id="practice-setting-clear-nikud"
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.clearNikud}
-                      onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        settings.clearNikud
-                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                      }`}
-                    >
-                      <span className="sr-only">Toggle High-Contrast Nikud</span>
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                          settings.clearNikud ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {settings.clearNikud && (
-                    <div className="space-y-2">
-                      <div
-                        role="group"
-                        aria-label="High-contrast nikud color style"
-                        className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
-                      >
-                        {NIKUD_CONTRAST_STYLE_OPTIONS.map((opt) => {
-                          const sw = isDark ? opt.swatchDark : opt.swatchLight;
-                          const isSelected = settings.nikudContrastStyle === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => onUpdateSettings({ nikudContrastStyle: opt.id })}
-                              title={opt.description}
-                              className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                                isSelected
-                                  ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
-                                  : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
-                              }`}
-                            >
-                              <span>{opt.shortLabel}</span>
-                              <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                                <span
-                                  className="h-2 w-2 rounded-full"
-                                  style={{ backgroundColor: sw.vowel }}
-                                />
-                                <span
-                                  className="h-2 w-2 rounded-full"
-                                  style={{ backgroundColor: sw.dagesh }}
-                                />
-                                <span
-                                  className="h-2 w-2 rounded-full"
-                                  style={{ backgroundColor: sw.trope }}
-                                />
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div
-                        dir="rtl"
-                        className={`flex items-center justify-between gap-2 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 dark:border-[#332E27] dark:bg-[#100F0D] ${studyFontClass} text-xl`}
-                      >
-                        <HebrewRichWord
-                          text="בְּרֵאשִׁ֖ית בָּרָ֣א"
-                          showIshMatzliach={false}
-                          highlightBegedkefet={false}
-                          highContrastNikud
-                          nikudContrastStyle={settings.nikudContrastStyle}
-                          clusterTrackingEm={settings.hebrewTracking}
-                        />
-                        <span
-                          dir="ltr"
-                          className="font-sans text-[10px] text-[#696054] dark:text-[#A69C8E]"
-                        >
-                          {activeNikudStyleMeta.shortLabel}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Group 2: Study Marks & Beginner Aids */}
-          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
-            <button
-              type="button"
-              aria-expanded={openSettingsGroup === 'aids'}
-              onClick={() =>
-                setOpenSettingsGroup((prev) => (prev === 'aids' ? null : 'aids'))
-              }
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
-            >
-              <span className="flex items-center gap-2">
-                <StepBadge step={2} active={openSettingsGroup === 'aids'} />
-                <span>
-                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    {t.studio.group2Title}
-                  </span>
-                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                    Trope colors · Ish Matzliach · Aliyot · English
-                  </span>
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
-                  openSettingsGroup === 'aids' ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {openSettingsGroup === 'aids' && (
-              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
-                {[
-                  {
-                    id: 'practice-setting-colors',
-                    label: 'Trope Colors',
-                    sub: 'Tint words by melody pause strength',
-                    tip: 'Colors group cantillation marks into Major Stops, Mid-Verse Stops, Sub-Clauses, and Connectors so you know when to pause.',
-                    checked: settings.colorCodeTropes,
-                    onToggle: () =>
-                      onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes }),
-                  },
-                  {
-                    id: 'practice-setting-ish-matzliach',
-                    label: 'Ish Matzliach Marks',
-                    sub: 'Shva Na, Kamatz Katan & Dagesh cues',
-                    tip: 'Marks mobile Shva Na (pronounced "eh") with an overline and Kamatz Katan (short "o") with a dotted underline.',
-                    checked: settings.ishMatzliachMarks,
-                    onToggle: () =>
-                      onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks }),
-                  },
-                  {
-                    id: 'practice-setting-aliyot',
-                    label: 'Show Aliyot',
-                    sub: '7-Aliyah quick-jump bar & inline markers',
-                    tip: 'Each weekly Torah portion is split into 7 sections (Aliyot) so you can practice one section at a time.',
-                    checked: settings.showAliyot,
-                    onToggle: () => onUpdateSettings({ showAliyot: !settings.showAliyot }),
-                  },
-                  {
-                    id: 'practice-setting-english',
-                    label: 'English Translation',
-                    sub: 'Display meaning below verses when available',
-                    checked: settings.showEnglish,
-                    onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
-                  },
-                ].map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <label
-                          htmlFor={item.id}
-                          className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                        >
-                          {item.label}
-                        </label>
-                        {item.tip && (
-                          <BeginnerTooltip title={item.label} content={item.tip} align="left" />
-                        )}
-                      </div>
-                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                        {item.sub}
-                      </span>
-                    </div>
-                    <button
-                      id={item.id}
-                      type="button"
-                      role="switch"
-                      aria-checked={item.checked}
-                      onClick={item.onToggle}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        item.checked
-                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                      }`}
-                    >
-                      <span className="sr-only">Toggle {item.label}</span>
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                          item.checked ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Group 3: Page Layout & Scrolling */}
-          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
-            <button
-              type="button"
-              aria-expanded={openSettingsGroup === 'layout'}
-              onClick={() =>
-                setOpenSettingsGroup((prev) => (prev === 'layout' ? null : 'layout'))
-              }
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
-            >
-              <span className="flex items-center gap-2">
-                <StepBadge step={3} active={openSettingsGroup === 'layout'} />
-                <span>
-                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    {t.studio.group3Title}
-                  </span>
-                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                    Columns · Boxes · Justify · Infinite Scroll
-                  </span>
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
-                  openSettingsGroup === 'layout' ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {openSettingsGroup === 'layout' && (
-              <div className="divide-y divide-[#E4DCCB] border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 dark:divide-[#332E27] dark:border-[#332E27] dark:bg-[#1E1C19]">
-                {[
-                  {
-                    id: 'practice-setting-swap-columns',
-                    label: 'Switch Columns',
-                    sub: settings.swapTikkunColumns
-                      ? 'Scroll Left · Study Right'
-                      : 'Study Left · Scroll Right',
-                    tip: 'Swap which side shows the vocalized Study text vs. the unpointed Sefer Torah scroll.',
-                    checked: settings.swapTikkunColumns,
-                    onToggle: () =>
-                      onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns }),
-                  },
-                  {
-                    id: 'practice-setting-justify',
-                    label: 'Justify Scroll Column',
-                    sub: 'Flush Sefer Torah column edges',
-                    checked: settings.justifyTikkun,
-                    onToggle: () => onUpdateSettings({ justifyTikkun: !settings.justifyTikkun }),
-                  },
-                  {
-                    id: 'practice-setting-hide-boxes',
-                    label: 'Remove Boxes',
-                    sub: 'Hide verse dividers & column borders',
-                    checked: settings.hideVerseBoxes,
-                    onToggle: () =>
-                      onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes }),
-                  },
-                  {
-                    id: 'practice-setting-infinite-scroll',
-                    label: 'Infinite Scroll',
-                    sub: 'Continue seamlessly across Torah chapters',
-                    tip: 'Automatically appends the next chapter offline as you scroll down by mouse or keyboard.',
-                    checked: settings.infiniteScroll,
-                    onToggle: () =>
-                      onUpdateSettings({ infiniteScroll: !settings.infiniteScroll }),
-                  },
-                ].map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <label
-                          htmlFor={item.id}
-                          className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
-                        >
-                          {item.label}
-                        </label>
-                        {item.tip && (
-                          <BeginnerTooltip title={item.label} content={item.tip} align="left" />
-                        )}
-                      </div>
-                      <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                        {item.sub}
-                      </span>
-                    </div>
-                    <button
-                      id={item.id}
-                      type="button"
-                      role="switch"
-                      aria-checked={item.checked}
-                      onClick={item.onToggle}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        item.checked
-                          ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
-                          : 'bg-[#D6CCB8] dark:bg-[#332E27]'
-                      }`}
-                    >
-                      <span className="sr-only">Toggle {item.label}</span>
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
-                          item.checked ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Group 4: Text Size & Fine Spacing */}
-          <div className="overflow-hidden rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/55 dark:border-[#332E27] dark:bg-[#141311]/55">
-            <button
-              type="button"
-              aria-expanded={openSettingsGroup === 'spacing'}
-              onClick={() =>
-                setOpenSettingsGroup((prev) => (prev === 'spacing' ? null : 'spacing'))
-              }
-              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-[#F3EDE1]/70 dark:hover:bg-[#26231F]/60"
-            >
-              <span className="flex items-center gap-2">
-                <StepBadge step={4} active={openSettingsGroup === 'spacing'} />
-                <span>
-                  <span className="block text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-                    {t.studio.group4Title}
-                  </span>
-                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                    {Math.round(settings.hebrewFontScale * 100)}% size · {settings.hebrewLeading.toFixed(1)}× lines
-                  </span>
-                </span>
-              </span>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
-                  openSettingsGroup === 'spacing' ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {openSettingsGroup === 'spacing' && (
-              <div className="space-y-3 border-t border-[#E4DCCB] bg-[#FFFFFF] px-3 py-3 dark:border-[#332E27] dark:bg-[#1E1C19]">
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <label
-                      htmlFor="practice-setting-font-size"
-                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                    >
-                      Hebrew Font Size
-                    </label>
-                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                      {Math.round(settings.hebrewFontScale * 100)}% (
-                      {settings.layoutMode === 'tikkun' ? tikkunFontPx : hebrewFontPx}px)
-                    </span>
-                  </div>
-                  <input
-                    id="practice-setting-font-size"
-                    type="range"
-                    min="0.75"
-                    max="1.6"
-                    step="0.05"
-                    value={settings.hebrewFontScale}
-                    onChange={(e) => onUpdateSettings({ hebrewFontScale: Number(e.target.value) })}
-                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <label
-                      htmlFor="practice-setting-tracking"
-                      className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
-                    >
-                      <span>Tracking (Letters)</span>
-                      <BeginnerTooltip
-                        title="Tracking (Letter Spacing)"
-                        content="Adds extra breathing room between Hebrew letters so vowel dots never feel crowded."
-                        align="left"
-                      />
-                    </label>
-                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                      {settings.hebrewTracking >= 0 ? '+' : ''}
-                      {settings.hebrewTracking.toFixed(2)}em
-                    </span>
-                  </div>
-                  <input
-                    id="practice-setting-tracking"
-                    type="range"
-                    min="-0.02"
-                    max="0.16"
-                    step="0.01"
-                    value={settings.hebrewTracking}
-                    onChange={(e) => onUpdateSettings({ hebrewTracking: Number(e.target.value) })}
-                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <label
-                      htmlFor="practice-setting-leading"
-                      className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
-                    >
-                      <span>Leading (Line Height)</span>
-                      <BeginnerTooltip
-                        title="Leading (Line Height)"
-                        content="Controls vertical space between lines so cantillation marks above and vowels below stay crisp."
-                        align="left"
-                      />
-                    </label>
-                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                      {settings.hebrewLeading.toFixed(2)}×
-                    </span>
-                  </div>
-                  <input
-                    id="practice-setting-leading"
-                    type="range"
-                    min="1.5"
-                    max="2.8"
-                    step="0.05"
-                    value={settings.hebrewLeading}
-                    onChange={(e) => onUpdateSettings({ hebrewLeading: Number(e.target.value) })}
-                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <label
-                      htmlFor="practice-setting-verse-spacing"
-                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                    >
-                      Gap Between Verses
-                    </label>
-                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                      {settings.verseSpacing}px
-                    </span>
-                  </div>
-                  <input
-                    id="practice-setting-verse-spacing"
-                    type="range"
-                    min="0"
-                    max="56"
-                    step="2"
-                    value={settings.verseSpacing}
-                    onChange={(e) => onUpdateSettings({ verseSpacing: Number(e.target.value) })}
-                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <label
-                      htmlFor="practice-setting-word-spacing"
-                      className="font-medium text-[#696054] dark:text-[#A69C8E]"
-                    >
-                      Word Spacing
-                    </label>
-                    <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
-                      {settings.hebrewWordSpacing >= 0 ? '+' : ''}
-                      {settings.hebrewWordSpacing.toFixed(2)}em
-                    </span>
-                  </div>
-                  <input
-                    id="practice-setting-word-spacing"
-                    type="range"
-                    min="-0.05"
-                    max="0.5"
-                    step="0.05"
-                    value={settings.hebrewWordSpacing}
-                    onChange={(e) => onUpdateSettings({ hebrewWordSpacing: Number(e.target.value) })}
-                    className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
     </aside>
   );
 
@@ -2916,7 +2254,637 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         )}
       </div>
 
-      {/* Main Content Area: Two-Column Tikkun OR Verse-by-Verse Focus */}
+      {/* Customize Studio — Positioned on Top for Instant Access to Script, Aids, Layout & Spacing */}
+      <section
+        aria-label={t.settingsModal.title}
+        className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]"
+      >
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h2 className="font-display text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              {t.studio.customizeTitle}
+            </h2>
+            <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+              {t.studio.customizeSubtitle}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {openSettingsGroup !== null && (
+              <button
+                type="button"
+                onClick={() => setOpenSettingsGroup(null)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#696054] hover:text-[#1C1917] whitespace-nowrap dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Collapse</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="text-xs font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
+            >
+              {t.studio.allSettings}
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Numbered Group Selector Triggers */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {(
+            [
+              {
+                id: 'script' as const,
+                step: 1,
+                title: t.studio.group1Title,
+                summary: `${getScrollFontLabel(settings.scrollFont)} · Bet/Vet · Nikud`,
+              },
+              {
+                id: 'aids' as const,
+                step: 2,
+                title: t.studio.group2Title,
+                summary: 'Trope colors · Ish Matzliach · Aliyot · English',
+              },
+              {
+                id: 'layout' as const,
+                step: 3,
+                title: t.studio.group3Title,
+                summary: 'Columns · Boxes · Justify · Infinite Scroll',
+              },
+              {
+                id: 'spacing' as const,
+                step: 4,
+                title: t.studio.group4Title,
+                summary: `${Math.round(settings.hebrewFontScale * 100)}% size · ${settings.hebrewLeading.toFixed(1)}× lines`,
+              },
+            ] as const
+          ).map((grp) => {
+            const isOpen = openSettingsGroup === grp.id;
+            return (
+              <button
+                key={grp.id}
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() =>
+                  setOpenSettingsGroup((prev) => (prev === grp.id ? null : grp.id))
+                }
+                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-start transition-colors ${
+                  isOpen
+                    ? 'border-[#1E3A8A]/50 bg-[#1E3A8A]/6 dark:border-[#60A5FA]/50 dark:bg-[#60A5FA]/12'
+                    : 'border-[#E4DCCB] bg-[#FAF7F0]/55 hover:bg-[#F3EDE1]/70 dark:border-[#332E27] dark:bg-[#141311]/55 dark:hover:bg-[#26231F]/60'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <StepBadge step={grp.step} active={isOpen} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                      {grp.title}
+                    </span>
+                    <span className="block truncate text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      {grp.summary}
+                    </span>
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-[#696054] transition-transform dark:text-[#A69C8E] ${
+                    isOpen ? 'rotate-180 text-[#1E3A8A] dark:text-[#60A5FA]' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Expanded Panel for Group 1: Script & Letter Clarity */}
+        {openSettingsGroup === 'script' && (
+          <div className="mt-3 grid grid-cols-1 gap-4 border-t border-[#E4DCCB] pt-4 lg:grid-cols-12 dark:border-[#332E27]">
+            {/* Script Font Selector (9 Scripts) */}
+            <div className="space-y-2 lg:col-span-6">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="practice-setting-stam"
+                    className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]"
+                  >
+                    Hebrew Script Font
+                  </label>
+                  <BeginnerTooltip
+                    title="Hebrew Script Styles"
+                    content="Stam fonts look like a real handwritten Torah scroll. Choose Clear Nikud (Frank) if you are just learning to recognize letters and vowels."
+                    align="left"
+                  />
+                </div>
+                <button
+                  id="practice-setting-stam"
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.useStamFont}
+                  onClick={() => {
+                    const next = !settings.useStamFont;
+                    onUpdateSettings({
+                      useStamFont: next,
+                      scrollFont: next ? 'stam' : 'classic',
+                    });
+                  }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] ${
+                    settings.useStamFont
+                      ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                      : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                  }`}
+                >
+                  <span className="sr-only">Toggle Stam font</span>
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                      settings.useStamFont ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 sm:grid-cols-5 lg:grid-cols-3 xl:grid-cols-5 dark:bg-[#141311]">
+                {SCROLL_FONT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={opt.description}
+                    onClick={() => handleSelectScriptFont(opt.id)}
+                    className={`flex flex-col items-center rounded-md px-1.5 py-1.5 text-center transition-colors ${
+                      settings.scrollFont === opt.id
+                        ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    <span
+                      dir="rtl"
+                      className={`${getHebrewFontClass(opt.id, 'study')} text-base leading-snug`}
+                    >
+                      {opt.hebrewSample}
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-medium leading-tight whitespace-nowrap">
+                      {opt.shortLabel}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Bet / Vet & High-Contrast Nikud */}
+            <div className="space-y-3 lg:col-span-6 lg:border-s lg:border-[#E4DCCB] lg:ps-4 dark:lg:border-[#332E27]">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1">
+                    <label
+                      htmlFor="practice-setting-begedkefet"
+                      className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      Bet / Vet &amp; Dagesh Clarity
+                    </label>
+                    <BeginnerTooltip
+                      title="Bet (בּ) vs. Vet (ב)"
+                      content="Softly highlights dotted letters (Bet, Kaf, Pey, Tav) so you can tell at a glance whether to pronounce 'b' vs 'v' or 'p' vs 'f'."
+                      align="left"
+                    />
+                  </div>
+                  <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    Highlight dotted בּ, כּ, פּ, תּ vs soft ב, כ, פ, ת
+                  </span>
+                </div>
+                <button
+                  id="practice-setting-begedkefet"
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.highlightBegedkefet}
+                  onClick={() =>
+                    onUpdateSettings({ highlightBegedkefet: !settings.highlightBegedkefet })
+                  }
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    settings.highlightBegedkefet
+                      ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                      : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                  }`}
+                >
+                  <span className="sr-only">Toggle Bet / Vet clarity</span>
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                      settings.highlightBegedkefet ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 border-t border-[#E4DCCB] pt-3 dark:border-[#332E27]">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label
+                      htmlFor="practice-setting-clear-nikud"
+                      className="block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      High-Contrast Nikud
+                    </label>
+                    <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                      Separates vowels, dagesh &amp; tropes in stark high-contrast ink
+                    </span>
+                  </div>
+                  <button
+                    id="practice-setting-clear-nikud"
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.clearNikud}
+                    onClick={() => onUpdateSettings({ clearNikud: !settings.clearNikud })}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      settings.clearNikud
+                        ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                        : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                    }`}
+                  >
+                    <span className="sr-only">Toggle High-Contrast Nikud</span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                        settings.clearNikud ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {settings.clearNikud && (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div
+                      role="group"
+                      aria-label="High-contrast nikud color style"
+                      className="grid flex-1 grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]"
+                    >
+                      {NIKUD_CONTRAST_STYLE_OPTIONS.map((opt) => {
+                        const sw = isDark ? opt.swatchDark : opt.swatchLight;
+                        const isSelected = settings.nikudContrastStyle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onUpdateSettings({ nikudContrastStyle: opt.id })}
+                            title={opt.description}
+                            className={`flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                                : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                            }`}
+                          >
+                            <span>{opt.shortLabel}</span>
+                            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: sw.vowel }}
+                              />
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: sw.dagesh }}
+                              />
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: sw.trope }}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      dir="rtl"
+                      className={`flex items-center justify-between gap-2 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0]/60 px-3 py-1.5 dark:border-[#332E27] dark:bg-[#100F0D] ${studyFontClass} text-xl`}
+                    >
+                      <HebrewRichWord
+                        text="בְּרֵאשִׁ֖ית בָּרָ֣א"
+                        showIshMatzliach={false}
+                        highlightBegedkefet={false}
+                        highContrastNikud
+                        nikudContrastStyle={settings.nikudContrastStyle}
+                        clusterTrackingEm={settings.hebrewTracking}
+                      />
+                      <span
+                        dir="ltr"
+                        className="font-sans text-[10px] text-[#696054] dark:text-[#A69C8E]"
+                      >
+                        {activeNikudStyleMeta.shortLabel}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Expanded Panel for Group 2: Study Marks & Beginner Aids */}
+        {openSettingsGroup === 'aids' && (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#E4DCCB] pt-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-[#332E27]">
+            {[
+              {
+                id: 'practice-setting-colors',
+                label: 'Trope Colors',
+                sub: 'Tint words by melody pause strength',
+                tip: 'Colors group cantillation marks into Major Stops, Mid-Verse Stops, Sub-Clauses, and Connectors so you know when to pause.',
+                checked: settings.colorCodeTropes,
+                onToggle: () =>
+                  onUpdateSettings({ colorCodeTropes: !settings.colorCodeTropes }),
+              },
+              {
+                id: 'practice-setting-ish-matzliach',
+                label: 'Ish Matzliach Marks',
+                sub: 'Shva Na, Kamatz Katan & Dagesh cues',
+                tip: 'Marks mobile Shva Na (pronounced "eh") with an overline and Kamatz Katan (short "o") with a dotted underline.',
+                checked: settings.ishMatzliachMarks,
+                onToggle: () =>
+                  onUpdateSettings({ ishMatzliachMarks: !settings.ishMatzliachMarks }),
+              },
+              {
+                id: 'practice-setting-aliyot',
+                label: 'Show Aliyot',
+                sub: '7-Aliyah quick-jump bar & inline markers',
+                tip: 'Each weekly Torah portion is split into 7 sections (Aliyot) so you can practice one section at a time.',
+                checked: settings.showAliyot,
+                onToggle: () => onUpdateSettings({ showAliyot: !settings.showAliyot }),
+              },
+              {
+                id: 'practice-setting-english',
+                label: 'English Translation',
+                sub: 'Display meaning below verses when available',
+                checked: settings.showEnglish,
+                onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
+              },
+            ].map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/45 px-3 py-2.5 dark:border-[#332E27] dark:bg-[#141311]/55"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <label
+                      htmlFor={item.id}
+                      className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      {item.label}
+                    </label>
+                    {item.tip && (
+                      <BeginnerTooltip title={item.label} content={item.tip} align="left" />
+                    )}
+                  </div>
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    {item.sub}
+                  </span>
+                </div>
+                <button
+                  id={item.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={item.onToggle}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    item.checked
+                      ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                      : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                  }`}
+                >
+                  <span className="sr-only">Toggle {item.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                      item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Expanded Panel for Group 3: Page Layout & Scrolling */}
+        {openSettingsGroup === 'layout' && (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#E4DCCB] pt-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-[#332E27]">
+            {[
+              {
+                id: 'practice-setting-swap-columns',
+                label: 'Switch Columns',
+                sub: settings.swapTikkunColumns
+                  ? 'Scroll Left · Study Right'
+                  : 'Study Left · Scroll Right',
+                tip: 'Swap which side shows the vocalized Study text vs. the unpointed Sefer Torah scroll.',
+                checked: settings.swapTikkunColumns,
+                onToggle: () =>
+                  onUpdateSettings({ swapTikkunColumns: !settings.swapTikkunColumns }),
+              },
+              {
+                id: 'practice-setting-justify',
+                label: 'Justify Scroll Column',
+                sub: 'Flush Sefer Torah column edges',
+                checked: settings.justifyTikkun,
+                onToggle: () => onUpdateSettings({ justifyTikkun: !settings.justifyTikkun }),
+              },
+              {
+                id: 'practice-setting-hide-boxes',
+                label: 'Remove Boxes',
+                sub: 'Hide verse dividers & column borders',
+                checked: settings.hideVerseBoxes,
+                onToggle: () =>
+                  onUpdateSettings({ hideVerseBoxes: !settings.hideVerseBoxes }),
+              },
+              {
+                id: 'practice-setting-infinite-scroll',
+                label: 'Infinite Scroll',
+                sub: 'Continue seamlessly across Torah chapters',
+                tip: 'Automatically appends the next chapter offline as you scroll down by mouse or keyboard.',
+                checked: settings.infiniteScroll,
+                onToggle: () =>
+                  onUpdateSettings({ infiniteScroll: !settings.infiniteScroll }),
+              },
+            ].map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#E4DCCB]/80 bg-[#FAF7F0]/45 px-3 py-2.5 dark:border-[#332E27] dark:bg-[#141311]/55"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <label
+                      htmlFor={item.id}
+                      className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]"
+                    >
+                      {item.label}
+                    </label>
+                    {item.tip && (
+                      <BeginnerTooltip title={item.label} content={item.tip} align="left" />
+                    )}
+                  </div>
+                  <span className="block text-[11px] text-[#696054] dark:text-[#A69C8E]">
+                    {item.sub}
+                  </span>
+                </div>
+                <button
+                  id={item.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={item.onToggle}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    item.checked
+                      ? 'bg-[#1E3A8A] dark:bg-[#60A5FA]'
+                      : 'bg-[#D6CCB8] dark:bg-[#332E27]'
+                  }`}
+                >
+                  <span className="sr-only">Toggle {item.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#141311] ${
+                      item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Expanded Panel for Group 4: Text Size & Fine Spacing */}
+        {openSettingsGroup === 'spacing' && (
+          <div className="mt-3 grid grid-cols-1 gap-4 border-t border-[#E4DCCB] pt-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-[#332E27]">
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-font-size"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Hebrew Font Size
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {Math.round(settings.hebrewFontScale * 100)}% (
+                  {settings.layoutMode === 'tikkun' ? tikkunFontPx : hebrewFontPx}px)
+                </span>
+              </div>
+              <input
+                id="practice-setting-font-size"
+                type="range"
+                min="0.75"
+                max="1.6"
+                step="0.05"
+                value={settings.hebrewFontScale}
+                onChange={(e) => onUpdateSettings({ hebrewFontScale: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-tracking"
+                  className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  <span>Tracking (Letters)</span>
+                  <BeginnerTooltip
+                    title="Tracking (Letter Spacing)"
+                    content="Adds extra breathing room between Hebrew letters so vowel dots never feel crowded."
+                    align="left"
+                  />
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewTracking >= 0 ? '+' : ''}
+                  {settings.hebrewTracking.toFixed(2)}em
+                </span>
+              </div>
+              <input
+                id="practice-setting-tracking"
+                type="range"
+                min="-0.02"
+                max="0.16"
+                step="0.01"
+                value={settings.hebrewTracking}
+                onChange={(e) => onUpdateSettings({ hebrewTracking: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-leading"
+                  className="inline-flex items-center gap-1 font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  <span>Leading (Line Height)</span>
+                  <BeginnerTooltip
+                    title="Leading (Line Height)"
+                    content="Controls vertical space between lines so cantillation marks above and vowels below stay crisp."
+                    align="left"
+                  />
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewLeading.toFixed(2)}×
+                </span>
+              </div>
+              <input
+                id="practice-setting-leading"
+                type="range"
+                min="1.5"
+                max="2.8"
+                step="0.05"
+                value={settings.hebrewLeading}
+                onChange={(e) => onUpdateSettings({ hebrewLeading: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-verse-spacing"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Gap Between Verses
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.verseSpacing}px
+                </span>
+              </div>
+              <input
+                id="practice-setting-verse-spacing"
+                type="range"
+                min="0"
+                max="56"
+                step="2"
+                value={settings.verseSpacing}
+                onChange={(e) => onUpdateSettings({ verseSpacing: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <label
+                  htmlFor="practice-setting-word-spacing"
+                  className="font-medium text-[#696054] dark:text-[#A69C8E]"
+                >
+                  Word Spacing
+                </label>
+                <span className="font-mono-tabular text-[#1C1917] dark:text-[#F2ECE1]">
+                  {settings.hebrewWordSpacing >= 0 ? '+' : ''}
+                  {settings.hebrewWordSpacing.toFixed(2)}em
+                </span>
+              </div>
+              <input
+                id="practice-setting-word-spacing"
+                type="range"
+                min="-0.05"
+                max="0.5"
+                step="0.05"
+                value={settings.hebrewWordSpacing}
+                onChange={(e) => onUpdateSettings({ hebrewWordSpacing: Number(e.target.value) })}
+                className="w-full cursor-pointer accent-[#1E3A8A] dark:accent-[#60A5FA]"
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Main Content Area: Two-Column Tikkun OR Full Column OR Verse-by-Verse Focus */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Stage (Left / Top 8 Columns) */}
         <div className="space-y-5 lg:col-span-8">

@@ -4,6 +4,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCode2,
   FileSpreadsheet,
   FolderArchive,
@@ -27,6 +29,7 @@ import {
 } from '../utils/torahExporter';
 import { CHUMASH_BOOKS, TOTAL_TORAH_VERSES } from '../utils/wholeTorah';
 import { ContactFeedbackForm, FEEDBACK_EMAIL } from './ContactFeedbackForm';
+import { ExportLivePreview } from './ExportLivePreview';
 
 interface ExportDeployViewProps {
   activeReading: TorahReading;
@@ -65,6 +68,7 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+  const [showLivePreview, setShowLivePreview] = useState<boolean>(true);
 
   const currentOptions: TorahExportOptions = {
     scope,
@@ -153,15 +157,36 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1360px] space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       {/* Page Header */}
-      <div className="border-b border-[#E4DCCB] pb-5 dark:border-[#332E27]">
-        <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-          {t.views.exportTitle}
-        </h1>
-        <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
-          {t.views.exportSubtitle}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E4DCCB] pb-5 dark:border-[#332E27]">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+            {t.views.exportTitle}
+          </h1>
+          <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#696054] dark:text-[#A69C8E]">
+            {t.views.exportSubtitle}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowLivePreview((prev) => !prev)}
+          aria-pressed={showLivePreview}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+        >
+          {showLivePreview ? (
+            <>
+              <EyeOff className="h-3.5 w-3.5 text-[#696054] dark:text-[#A69C8E]" aria-hidden="true" />
+              <span>Hide Live Preview</span>
+            </>
+          ) : (
+            <>
+              <Eye className="h-3.5 w-3.5 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+              <span>Show Live Preview</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Live Progress / Status Banner */}
@@ -192,121 +217,145 @@ export const ExportDeployView: React.FC<ExportDeployViewProps> = ({
         </div>
       )}
 
-      {/* Shared Export Configuration Bar */}
-      <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 dark:border-[#332E27] dark:bg-[#1E1C19]">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
-            1. Configure Torah Scope &amp; Edition
-          </h2>
-          <span className="font-mono-tabular text-xs text-[#696054] dark:text-[#A69C8E]">
-            {scopeMeta.label} · {scopeMeta.parshiyot} Parshiyot · {scopeMeta.verses.toLocaleString()} verses
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* Scope */}
-          <div>
-            <label
-              htmlFor="export-scope"
-              className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
-            >
-              Torah Scope
-            </label>
-            <select
-              id="export-scope"
-              value={scope}
-              onChange={(e) => setScope(e.target.value as ExportScope)}
-              className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
-            >
-              <option value="whole-torah">
-                Whole Torah — All 5 Books (5,846 verses)
-              </option>
-              {CHUMASH_BOOKS.map((b) => (
-                <option key={b.key} value={b.key}>
-                  Sefer {b.book} ({b.englishName}) — {b.verses.toLocaleString()} verses
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Script Font */}
-          <div>
-            <label
-              htmlFor="export-script-font"
-              className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
-            >
-              Embedded Hebrew Font (9 Scripts)
-            </label>
-            <select
-              id="export-script-font"
-              value={scrollFont}
-              onChange={(e) => setScrollFont(e.target.value as ScrollFont)}
-              className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
-            >
-              {SCROLL_FONT_OPTIONS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label} — {f.description}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Layout */}
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
-              Page Layout (PDF &amp; EPUB)
+      {/* Shared Export Configuration + Side-by-Side Live Preview */}
+      <div className={showLivePreview ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : ''}>
+        <section
+          className={`rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 dark:border-[#332E27] dark:bg-[#1E1C19] ${
+            showLivePreview ? 'xl:col-span-5' : ''
+          }`}
+        >
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              1. Configure Torah Scope &amp; Edition
+            </h2>
+            <span className="font-mono-tabular text-xs text-[#696054] dark:text-[#A69C8E]">
+              {scopeMeta.label} · {scopeMeta.parshiyot} Parshiyot · {scopeMeta.verses.toLocaleString()} verses
             </span>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
-              {(
-                [
-                  { id: 'tikkun' as const, label: 'Two-Column Tikkun' },
-                  { id: 'study' as const, label: 'Vocalized Study' },
-                ] as const
-              ).map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => setLayout(l.id)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
-                    layout === l.id
-                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
-                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
-                  }`}
-                >
-                  {l.label}
-                </button>
-              ))}
+          </div>
+
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              showLivePreview ? 'md:grid-cols-2 xl:grid-cols-1' : 'md:grid-cols-3'
+            }`}
+          >
+            {/* Scope */}
+            <div>
+              <label
+                htmlFor="export-scope"
+                className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+              >
+                Torah Scope
+              </label>
+              <select
+                id="export-scope"
+                value={scope}
+                onChange={(e) => setScope(e.target.value as ExportScope)}
+                className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+              >
+                <option value="whole-torah">
+                  Whole Torah — All 5 Books (5,846 verses)
+                </option>
+                {CHUMASH_BOOKS.map((b) => (
+                  <option key={b.key} value={b.key}>
+                    Sefer {b.book} ({b.englishName}) — {b.verses.toLocaleString()} verses
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Script Font */}
+            <div>
+              <label
+                htmlFor="export-script-font"
+                className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]"
+              >
+                Embedded Hebrew Font (9 Scripts)
+              </label>
+              <select
+                id="export-script-font"
+                value={scrollFont}
+                onChange={(e) => setScrollFont(e.target.value as ScrollFont)}
+                className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
+              >
+                {SCROLL_FONT_OPTIONS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label} — {f.description}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Layout */}
+            <div className={showLivePreview ? 'md:col-span-2 xl:col-span-1' : ''}>
+              <span className="mb-1.5 block text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
+                Page Layout (PDF &amp; EPUB)
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
+                {(
+                  [
+                    { id: 'tikkun' as const, label: 'Two-Column Tikkun' },
+                    { id: 'study' as const, label: 'Vocalized Study' },
+                  ] as const
+                ).map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => setLayout(l.id)}
+                    className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+                      layout === l.id
+                        ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                        : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
+                    }`}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Fine-Grained Checkboxes */}
-        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#E4DCCB] pt-4 text-xs dark:border-[#332E27]">
-          {[
-            { label: 'Include Aliyot (ראשון–שביעי)', checked: includeAliyot, set: setIncludeAliyot },
-            { label: 'Highlight Bet / Vet (בּ vs ב)', checked: highlightBegedkefet, set: setHighlightBegedkefet },
-            { label: 'Include Nikud', checked: includeNikud, set: setIncludeNikud },
-            { label: 'Include Tropes', checked: includeTropes, set: setIncludeTropes },
-            { label: 'Switch Columns', checked: swapColumns, set: setSwapColumns },
-            { label: 'Remove Boxes', checked: hideBoxes, set: setHideBoxes },
-            { label: 'Justify Text', checked: justifyTikkun, set: setJustifyTikkun },
-            { label: 'Verse Numbers', checked: includeVerseNumbers, set: setIncludeVerseNumbers },
-          ].map((opt) => (
-            <label
-              key={opt.label}
-              className="flex cursor-pointer items-center gap-2 text-[#1C1917] dark:text-[#F2ECE1]"
-            >
-              <input
-                type="checkbox"
-                checked={opt.checked}
-                onChange={(e) => opt.set(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-[#E4DCCB] accent-[#1E3A8A]"
-              />
-              <span>{opt.label}</span>
-            </label>
-          ))}
-        </div>
-      </section>
+          {/* Fine-Grained Checkboxes */}
+          <div
+            className={`mt-4 grid gap-x-5 gap-y-2.5 border-t border-[#E4DCCB] pt-4 text-xs dark:border-[#332E27] ${
+              showLivePreview ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+            }`}
+          >
+            {[
+              { label: 'Include Aliyot (ראשון–שביעי)', checked: includeAliyot, set: setIncludeAliyot },
+              { label: 'Highlight Bet / Vet (בּ vs ב)', checked: highlightBegedkefet, set: setHighlightBegedkefet },
+              { label: 'Include Nikud', checked: includeNikud, set: setIncludeNikud },
+              { label: 'Include Tropes', checked: includeTropes, set: setIncludeTropes },
+              { label: 'Switch Columns', checked: swapColumns, set: setSwapColumns },
+              { label: 'Remove Boxes', checked: hideBoxes, set: setHideBoxes },
+              { label: 'Justify Text', checked: justifyTikkun, set: setJustifyTikkun },
+              { label: 'Verse Numbers', checked: includeVerseNumbers, set: setIncludeVerseNumbers },
+            ].map((opt) => (
+              <label
+                key={opt.label}
+                className="flex cursor-pointer items-center gap-2 text-[#1C1917] dark:text-[#F2ECE1]"
+              >
+                <input
+                  type="checkbox"
+                  checked={opt.checked}
+                  onChange={(e) => opt.set(e.target.checked)}
+                  className="h-3.5 w-3.5 shrink-0 rounded border-[#E4DCCB] accent-[#1E3A8A]"
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        {showLivePreview && (
+          <div className="xl:col-span-7 xl:sticky xl:top-20">
+            <ExportLivePreview
+              options={currentOptions}
+              activeReading={activeReading}
+              settings={settings}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Download Cards Grid: EPUB, PDF, Offline Single HTML, Deployable Site ZIP */}
       <section>
