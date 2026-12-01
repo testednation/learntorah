@@ -6,6 +6,7 @@ import {
   CloudDownload,
   FilePlus2,
   Flame,
+  ListTree,
   Loader2,
   Search,
   Star,
@@ -37,6 +38,7 @@ import {
 } from '../utils/wholeTorah';
 import { HolidayReadingsBrowser } from './HolidayReadingsBrowser';
 import { PWAInstallButton } from './PWAInstallButton';
+import { TorahTocTree } from './TorahTocTree';
 
 interface LibraryViewProps {
   readings: TorahReading[];
@@ -66,7 +68,7 @@ const BOOK_FILTERS: Array<'All' | ParshaCatalogEntry['book']> = [
   'Devarim',
 ];
 
-type LibraryTab = 'parshiyot' | 'holidays' | 'chapters' | 'favorites' | 'saved';
+type LibraryTab = 'toc' | 'parshiyot' | 'holidays' | 'chapters' | 'favorites' | 'saved';
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   readings,
@@ -87,7 +89,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUpdateSettings,
 }) => {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<LibraryTab>('parshiyot');
+  const [activeTab, setActiveTab] = useState<LibraryTab>('toc');
   const [bookFilter, setBookFilter] = useState<'All' | ParshaCatalogEntry['book']>('All');
   const [chapterBookKey, setChapterBookKey] = useState<ChumashBookKey>('bereshit');
   const [searchQuery, setSearchQuery] = useState('');
@@ -325,6 +327,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
             {(
               [
+                { id: 'toc' as LibraryTab, label: 'Table of Contents' },
                 { id: 'parshiyot' as LibraryTab, label: '54 Parshiyot & 7 Aliyot' },
                 { id: 'holidays' as LibraryTab, label: 'Holidays & Yom Tov' },
                 { id: 'chapters' as LibraryTab, label: '5 Books & 187 Chapters' },
@@ -336,13 +339,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
                     : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
                 }`}
               >
-                {tab.label}
+                {tab.id === 'toc' && <ListTree className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>
@@ -387,6 +391,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="mt-4 flex items-center gap-2 rounded-lg border border-[#166534]/30 bg-[#166534]/8 px-4 py-3 text-xs text-[#166534] dark:border-[#4ADE80]/30 dark:bg-[#166534]/20 dark:text-[#86EFAC]">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{fetchSuccess}</span>
+          </div>
+        )}
+
+        {/* TAB: CLASSIC TABLE OF CONTENTS (TOC) */}
+        {activeTab === 'toc' && (
+          <div className="mt-5">
+            <TorahTocTree
+              currentParsha={currentParsha}
+              activeReadingId={activeReadingId}
+              favorites={favorites}
+              onSelectReading={onOpenBuiltInTorah}
+              onOpenHolidayReading={onOpenHolidayReading}
+              onToggleFavorite={onToggleFavorite}
+              onJumpToCurrentParsha={onJumpToCurrentParsha}
+            />
           </div>
         )}
 

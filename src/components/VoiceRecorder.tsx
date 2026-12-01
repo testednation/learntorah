@@ -14,18 +14,23 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [awaitingMicConsent, setAwaitingMicConsent] = useState(false);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const activeStreamRef = useRef<MediaStream | null>(null);
+  const micConfirmedInSessionRef = useRef(false);
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
 
-  // Load any saved recording for this verse from IndexedDB
+  // Load any saved recording for this verse from IndexedDB (never touches microphone)
   useEffect(() => {
     let cancelled = false;
     let createdUrl: string | null = null;
 
     setErrorMsg(null);
+    setAwaitingMicConsent(false);
     setIsPlayingBack(false);
     if (audioElRef.current) {
       audioElRef.current.pause();
@@ -49,12 +54,16 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
     };
   }, [verseKey]);
 
-  // Cleanup recorder on unmount
+  // Cleanup recorder and release microphone tracks immediately on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
+      }
+      if (activeStreamRef.current) {
+        activeStreamRef.current.getTracks().forEach((track) => track.stop());
+        activeStreamRef.current = null;
       }
       if (audioElRef.current) {
         audioElRef.current.pause();
@@ -62,8 +71,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
     };
   }, []);
 
-  const startRecording = async () => {
+  const beginMicrophoneRecording = async () => {
     setErrorMsg(null);
+    setAwaitingMicConsent(false);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorMsg('Voice recording is not supported in this browser.');
       return;
@@ -71,6 +81,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micConfirmedInSessionRef.current = true;
+      activeStreamRef.current = stream;
+
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       startTimeRef.current = Date.now();
@@ -82,6 +95,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
 
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
+        if (activeStreamRef.current === stream) {
+          activeStreamRef.current = null;
+        }
         if (timerRef.current) {
           window.clearInterval(timerRef.current);
           timerRef.current = null;
@@ -112,8 +128,28 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
       timerRef.current = window.setInterval(() => {
         setElapsedSec(Math.floor((Date.now() - startTimeRef.current) / 1000));
       }, 250);
-    } catch {
-      setErrorMsg('Microphone permission was declined. Enable microphone access to record your reading.');
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setErrorMsg('No microphone was found on this device.');
+      } else {
+        setErrorMsg(
+          'Microphone access was declined or blocked. Allow microphone permission in your browser (or open the app in a standalone tab) to record your voice.'
+        );
+      }
+    }
+  };
+
+  const handleRecordClick = () => {
+    setErrorMsg(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorMsg('Voice recording is not supported in this browser.');
+      return;
+    }
+    if (micConfirmedInSessionRef.current) {
+      void beginMicrophoneRecording();
+    } else {
+      setAwaitingMicConsent(true);
     }
   };
 
@@ -181,58 +217,83 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ verseKey }) => {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {!isRecording ? (
-          <button
-            type="button"
-            onClick={() => void startRecording()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
-          >
-            <Mic className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
-            <span>{stored ? 'Re-record Verse' : 'Record Voice'}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={stopRecording}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#991B1B] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#7F1D1D] whitespace-nowrap shrink-0"
-          >
-            <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-            <span>Stop Recording</span>
-          </button>
-        )}
+      {awaitingMicConsent && !isRecording ? (
+        <div className="rounded-lg border border-[#9A6B26]/35 bg-[#FAF7F0] p-3 text-xs dark:border-[#E2B365]/35 dark:bg-[#141311]">
+          <p className="leading-relaxed text-[#1C1917] dark:text-[#F2ECE1]">
+            Microphone access is only requested when you record your reading. Recordings stay private and offline on your device.
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void beginMicrophoneRecording()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#991B1B] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#7F1D1D]"
+            >
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Allow Microphone &amp; Record</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAwaitingMicConsent(false)}
+              className="rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#696054] transition-colors hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {!isRecording ? (
+            <button
+              type="button"
+              onClick={handleRecordClick}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <Mic className="h-3.5 w-3.5 text-[#991B1B] dark:text-[#FCA5A5]" aria-hidden="true" />
+              <span>{stored ? 'Re-record Verse' : 'Record Voice'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#991B1B] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#7F1D1D] whitespace-nowrap shrink-0"
+            >
+              <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+              <span>Stop Recording</span>
+            </button>
+          )}
 
-        {stored && !isRecording && (
-          <>
-            <button
-              type="button"
-              onClick={togglePlayback}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#60A5FA] dark:hover:bg-[#26231F]"
-            >
-              {isPlayingBack ? (
-                <>
-                  <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                  <span>Stop Playback</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  <span>Play My Reading</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleDelete()}
-              aria-label="Delete saved recording"
-              className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-2 text-xs text-[#696054] transition-colors hover:border-[#E4DCCB] hover:text-[#991B1B] dark:text-[#A69C8E] dark:hover:border-[#332E27] dark:hover:text-[#FCA5A5]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Delete</span>
-            </button>
-          </>
-        )}
-      </div>
+          {stored && !isRecording && (
+            <>
+              <button
+                type="button"
+                onClick={togglePlayback}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#60A5FA] dark:hover:bg-[#26231F]"
+              >
+                {isPlayingBack ? (
+                  <>
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span>Stop Playback</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    <span>Play My Reading</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                aria-label="Delete saved recording"
+                className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2.5 py-2 text-xs text-[#696054] transition-colors hover:border-[#E4DCCB] hover:text-[#991B1B] dark:text-[#A69C8E] dark:hover:border-[#332E27] dark:hover:text-[#FCA5A5]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {errorMsg && (
         <p className="text-xs text-[#991B1B] dark:text-[#FCA5A5]">{errorMsg}</p>

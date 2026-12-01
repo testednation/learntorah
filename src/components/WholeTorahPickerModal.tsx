@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Calendar, Flame, Loader2, Search, Star, X } from 'lucide-react';
+import { BookOpen, Calendar, Flame, ListTree, Loader2, Search, Star, X } from 'lucide-react';
 import { PARSHA_CATALOG } from '../data/parshaCatalog';
 import { FavoriteItem, ParshaCatalogEntry, TorahReading } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
@@ -15,10 +15,12 @@ import {
   TOTAL_TORAH_VERSES,
 } from '../utils/wholeTorah';
 import { HolidayReadingsBrowser } from './HolidayReadingsBrowser';
+import { TorahTocTree } from './TorahTocTree';
 
 interface WholeTorahPickerModalProps {
   isOpen: boolean;
   initialBrowseMode?: BrowseMode;
+  activeReadingId?: string;
   currentParsha: CurrentWeeklyParshaInfo;
   favorites: FavoriteItem[];
   onSelectReading: (reading: TorahReading) => void;
@@ -29,11 +31,12 @@ interface WholeTorahPickerModalProps {
   onClose: () => void;
 }
 
-type BrowseMode = 'parshiyot' | 'holidays' | 'chapters' | 'favorites';
+export type BrowseMode = 'toc' | 'parshiyot' | 'holidays' | 'chapters' | 'favorites';
 
 export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
   isOpen,
-  initialBrowseMode = 'parshiyot',
+  initialBrowseMode = 'toc',
+  activeReadingId,
   currentParsha,
   favorites,
   onSelectReading,
@@ -179,6 +182,18 @@ export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
           <div className="inline-flex flex-wrap rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
             <button
               type="button"
+              onClick={() => setBrowseMode('toc')}
+              className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                browseMode === 'toc'
+                  ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                  : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E]'
+              }`}
+            >
+              <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Table of Contents</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setBrowseMode('parshiyot')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 browseMode === 'parshiyot'
@@ -257,6 +272,27 @@ export const WholeTorahPickerModal: React.FC<WholeTorahPickerModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          {browseMode === 'toc' && (
+            <TorahTocTree
+              currentParsha={currentParsha}
+              activeReadingId={activeReadingId}
+              favorites={favorites}
+              onSelectReading={(reading) => {
+                onSelectReading(reading);
+                onClose();
+              }}
+              onOpenHolidayReading={
+                onOpenHolidayReading
+                  ? (entry, part) => {
+                      onOpenHolidayReading(entry, part);
+                      onClose();
+                    }
+                  : undefined
+              }
+              onToggleFavorite={onToggleFavorite}
+            />
+          )}
+
           {browseMode === 'holidays' && (
             <HolidayReadingsBrowser
               currentParsha={currentParsha}

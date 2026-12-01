@@ -20,6 +20,7 @@ import {
   HelpCircle,
   Infinity as InfinityIcon,
   Link2,
+  ListTree,
   Loader2,
   Moon,
   MoveVertical,
@@ -88,8 +89,9 @@ import { KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
 import { SettingsModal } from './SettingsModal';
+import { TorahTocDrawer } from './TorahTocDrawer';
 import { VoiceRecorder } from './VoiceRecorder';
-import { WholeTorahPickerModal } from './WholeTorahPickerModal';
+import { BrowseMode, WholeTorahPickerModal } from './WholeTorahPickerModal';
 
 interface StreamVerseItem {
   streamIndex: number;
@@ -230,9 +232,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [showSaveSessionModal, setShowSaveSessionModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
-  const [wholeTorahInitialTab, setWholeTorahInitialTab] = useState<
-    'parshiyot' | 'holidays' | 'chapters' | 'favorites'
-  >('parshiyot');
+  const [wholeTorahInitialTab, setWholeTorahInitialTab] = useState<BrowseMode>('toc');
+  const [showTocDrawer, setShowTocDrawer] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [shortcutToast, setShortcutToast] = useState<{ key: string; label: string } | null>(null);
   const shortcutToastTimerRef = useRef<number | null>(null);
@@ -769,6 +770,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const keyboardStateRef = useRef({
     otherModalsOpen: false,
     showPinnedDrawer: false,
+    showTocDrawer: false,
     externalOverlayOpen: false,
     layoutMode: settings.layoutMode,
     practiceMode: settings.practiceMode,
@@ -803,6 +805,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   keyboardStateRef.current = {
     otherModalsOpen: showSettingsModal || showSaveSessionModal || showWholeTorahModal,
     showPinnedDrawer,
+    showTocDrawer,
     externalOverlayOpen,
     layoutMode: settings.layoutMode,
     practiceMode: settings.practiceMode,
@@ -862,6 +865,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       // Esc -> close any open studio modal/drawer, or stop active cantillation playback
       if (key === 'Escape') {
         if (ctx.externalOverlayOpen) return;
+        if (ctx.showTocDrawer) {
+          e.preventDefault();
+          setShowTocDrawer(false);
+          return;
+        }
         if (ctx.showPinnedDrawer) {
           e.preventDefault();
           setShowPinnedDrawer(false);
@@ -883,7 +891,22 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         }
       }
 
-      if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.externalOverlayOpen) return;
+      // O -> Toggle Table of Contents (TOC) Drawer
+      if (
+        (key === 'o' || key === 'O') &&
+        !isInteractiveTarget &&
+        !ctx.otherModalsOpen &&
+        !ctx.showPinnedDrawer &&
+        !ctx.externalOverlayOpen
+      ) {
+        e.preventDefault();
+        const nextOpen = !ctx.showTocDrawer;
+        setShowTocDrawer(nextOpen);
+        ctx.flashShortcutToast('O', nextOpen ? 'Table of Contents' : 'Closed Table of Contents');
+        return;
+      }
+
+      if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.showTocDrawer || ctx.externalOverlayOpen) return;
 
       // ArrowDown / j -> next verse (auto-loads next Torah chapter with infinite scroll)
       if (key === 'ArrowDown' || key === 'j' || key === 'J') {
@@ -2381,8 +2404,18 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
               <button
                 type="button"
+                onClick={() => setShowTocDrawer(true)}
+                title="Open Table of Contents — Whole Torah & Current Reading Outline (Shortcut: O)"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#9A6B26]/45 bg-[#9A6B26]/10 px-2.5 py-1.5 text-xs font-semibold text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 whitespace-nowrap shrink-0 dark:border-[#E2B365]/45 dark:bg-[#E2B365]/15 dark:text-[#FCD34D] dark:hover:bg-[#E2B365]/22"
+              >
+                <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>TOC</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
-                  setWholeTorahInitialTab('parshiyot');
+                  setWholeTorahInitialTab('toc');
                   setShowWholeTorahModal(true);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-[#1E3A8A]/35 bg-[#1E3A8A]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
@@ -4481,6 +4514,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       <WholeTorahPickerModal
         isOpen={showWholeTorahModal}
         initialBrowseMode={wholeTorahInitialTab}
+        activeReadingId={activeReading.id}
         currentParsha={currentParsha}
         favorites={favorites}
         onSelectReading={onOpenBuiltInTorah}
@@ -4489,6 +4523,32 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onToggleFavorite={onToggleFavorite}
         onJumpToCurrentParsha={onJumpToCurrentParsha}
         onClose={() => setShowWholeTorahModal(false)}
+      />
+      <TorahTocDrawer
+        isOpen={showTocDrawer}
+        activeReading={activeReading}
+        activeVerseIndex={activeVerseIndex}
+        currentParsha={currentParsha}
+        favorites={favorites}
+        pinnedVerses={pinnedVerses}
+        progress={progress}
+        onJumpToVerseIndex={(verseIdx) => {
+          setSelectedAppendedIndex(null);
+          onSelectVerseIndex(verseIdx);
+          if (settings.infiniteScroll && verseIdx >= effectiveRenderedCount - 4) {
+            setRenderedCount((prev) =>
+              Math.min(streamItems.length, Math.max(prev, verseIdx + 24))
+            );
+          }
+          if (settings.layoutMode === 'tikkun') {
+            window.setTimeout(() => scrollStreamVerseIntoView(verseIdx), 60);
+          }
+        }}
+        onSelectReading={onOpenBuiltInTorah}
+        onOpenHolidayReading={onOpenHolidayReading}
+        onToggleFavorite={onToggleFavorite}
+        onJumpToCurrentParsha={onJumpToCurrentParsha}
+        onClose={() => setShowTocDrawer(false)}
       />
       <PinnedVersesDrawer
         isOpen={showPinnedDrawer}

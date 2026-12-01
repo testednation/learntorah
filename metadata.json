@@ -1,9 +1,7 @@
 {
   "name": "Tikun Korim",
   "description": "Offline-ready Ashkenazic & Chabad Tikun Korim studio for verse-by-verse Torah reading, cantillation trope audio, self-recording, progress tracking, and PDF printing.",
-  "requestFramePermissions": [
-    "microphone"
-  ],
+  "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]

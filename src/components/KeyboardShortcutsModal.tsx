@@ -97,6 +97,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             label: g.navigation.lastVerse,
             detail: g.navigation.lastVerseDetail,
           },
+          {
+            keys: ['O'],
+            label: 'Table of Contents (TOC)',
+            detail: 'Open Whole Torah & current reading outline',
+          },
         ],
       },
       {
