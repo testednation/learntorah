@@ -88,6 +88,7 @@ import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
 import { KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
+import { SeferTorahColumnView } from './SeferTorahColumnView';
 import { SettingsModal } from './SettingsModal';
 import { TorahTocDrawer } from './TorahTocDrawer';
 import { VoiceRecorder } from './VoiceRecorder';
@@ -1007,14 +1008,35 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         return;
       }
 
-      // T -> Toggle Double Two-Column Tikkun <-> Single-Verse Focus view
+      // T -> Cycle layout: Two-Column Tikkun -> Verse Focus -> Full Sefer Torah Column
       if ((key === 't' || key === 'T') && !isInteractiveTarget) {
         e.preventDefault();
-        const nextLayout: LayoutMode = ctx.layoutMode === 'tikkun' ? 'focus' : 'tikkun';
+        const nextLayout: LayoutMode =
+          ctx.layoutMode === 'tikkun'
+            ? 'focus'
+            : ctx.layoutMode === 'focus'
+              ? 'column'
+              : 'tikkun';
         ctx.onUpdateSettings({ layoutMode: nextLayout });
         ctx.flashShortcutToast(
           'T',
-          nextLayout === 'tikkun' ? 'Two-Column Tikkun' : 'Verse Focus View'
+          nextLayout === 'tikkun'
+            ? 'Two-Column Tikkun'
+            : nextLayout === 'column'
+              ? 'Sefer Torah Column (Amud)'
+              : 'Verse Focus View'
+        );
+        return;
+      }
+
+      // G -> Toggle Full Sefer Torah Column (Amud) view directly
+      if ((key === 'g' || key === 'G') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextLayout: LayoutMode = ctx.layoutMode === 'column' ? 'tikkun' : 'column';
+        ctx.onUpdateSettings({ layoutMode: nextLayout });
+        ctx.flashShortcutToast(
+          'G',
+          nextLayout === 'column' ? 'Sefer Torah Column (Amud)' : 'Two-Column Tikkun'
         );
         return;
       }
@@ -2507,6 +2529,11 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       label: t.studio.focus,
                       title: 'Verse-by-verse single-verse zoom view (Shortcut: T)',
                     },
+                    {
+                      id: 'column' as LayoutMode,
+                      label: t.studio.column,
+                      title: 'Full 42-line Sefer Torah Column (Amud) with marked start & surrounding context (Shortcut: G)',
+                    },
                   ] as const
                 ).map((mode) => (
                   <button
@@ -3934,6 +3961,34 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
             </section>
+          ) : settings.layoutMode === 'column' ? (
+            /* FULL SEFER TORAH COLUMN (42-LINE AMUD) VIEW */
+            <SeferTorahColumnView
+              activeReading={activeReading}
+              activeVerseIndex={activeVerseIndex}
+              rangeLimit={rangeLimit}
+              settings={settings}
+              onSelectVerseIndex={(verseIdx) => {
+                setSelectedAppendedIndex(null);
+                onSelectVerseIndex(verseIdx);
+              }}
+              onClickWordInReading={(verseIdx, wordIdx) => {
+                setSelectedAppendedIndex(null);
+                onSelectVerseIndex(verseIdx);
+                const verseObj = activeReading.verses[verseIdx];
+                if (!verseObj) return;
+                const parsed = parseHebrewVerse(verseObj.hebrew);
+                const targetWord = parsed[wordIdx];
+                if (!targetWord) return;
+                setSelectedWordIndex(targetWord.index);
+                if (targetWord.primaryTropeId) {
+                  tropeAudio.playTrope(targetWord.primaryTropeId, {
+                    tempo: settings.tempo,
+                    register: settings.vocalRegister,
+                  });
+                }
+              }}
+            />
           ) : (
             /* VERSE-BY-VERSE FOCUS VIEW */
             <section className="space-y-5">

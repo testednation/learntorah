@@ -299,7 +299,11 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                           )}
                           <span aria-hidden="true">·</span>
                           <span>
-                            {session.layoutMode === 'tikkun' ? 'Two-Column Tikkun' : 'Verse Focus'}
+                            {session.layoutMode === 'tikkun'
+                              ? 'Two-Column Tikkun'
+                              : session.layoutMode === 'column'
+                                ? 'Sefer Torah Column'
+                                : 'Verse Focus'}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="capitalize">{session.practiceMode} mode</span>
@@ -459,6 +463,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                 >
                   <option value="tikkun">Two-Column Tikkun</option>
                   <option value="focus">Verse Focus</option>
+                  <option value="column">Sefer Torah Column (Amud)</option>
                 </select>
               </div>
               <div>

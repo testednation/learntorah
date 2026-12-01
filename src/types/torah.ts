@@ -69,7 +69,7 @@ export interface ClauseSegment {
   endingFamily: TropeFamily | null;
 }
 
-export type LayoutMode = 'tikkun' | 'focus';
+export type LayoutMode = 'tikkun' | 'focus' | 'column';
 export type PracticeMode = 'full' | 'trope' | 'vowels' | 'scroll';
 export type MasteryStatus = 'not_started' | 'learning' | 'review' | 'mastered';
 export type VocalRegister = 'bass' | 'baritone' | 'tenor';

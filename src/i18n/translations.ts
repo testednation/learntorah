@@ -202,6 +202,7 @@ export interface TranslationDictionary {
     thisWeek: string;
     tikkun: string;
     focus: string;
+    column: string;
     fullStudy: string;
     tropeOnly: string;
     vowelsOnly: string;
@@ -523,6 +524,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       thisWeek: 'This Week',
       tikkun: 'Tikkun',
       focus: 'Focus',
+      column: 'Column',
       fullStudy: 'Full Study',
       tropeOnly: 'Trope Only',
       vowelsOnly: 'Vowels Only',
@@ -843,6 +845,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       thisWeek: 'פרשת השבוע',
       tikkun: 'תיקון',
       focus: 'מיקוד',
+      column: 'עמוד',
       fullStudy: 'מלא',
       tropeOnly: 'טעמים בלבד',
       vowelsOnly: 'ניקוד בלבד',
@@ -1163,6 +1166,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       thisWeek: 'Esta Semana',
       tikkun: 'Tikun',
       focus: 'Enfoque',
+      column: 'Columna',
       fullStudy: 'Completo',
       tropeOnly: 'Solo Te\'amim',
       vowelsOnly: 'Solo Vocales',
@@ -1483,6 +1487,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       thisWeek: 'Эта неделя',
       tikkun: 'Тикун',
       focus: 'Фокус',
+      column: 'Столбец',
       fullStudy: 'Полный',
       tropeOnly: 'Только таамим',
       vowelsOnly: 'Только никуд',
@@ -1803,6 +1808,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       thisWeek: 'Cette Semaine',
       tikkun: 'Tikoun',
       focus: 'Focus',
+      column: 'Colonne',
       fullStudy: 'Complet',
       tropeOnly: 'Téamim seuls',
       vowelsOnly: 'Voyelles seules',

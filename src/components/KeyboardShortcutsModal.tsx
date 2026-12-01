@@ -115,6 +115,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             detail: g.tikkunView.toggleLayoutDetail,
           },
           {
+            keys: ['G'],
+            label: 'Full Sefer Torah Column (Amud)',
+            detail: 'View 42-line parchment column with marked start & surrounding context',
+          },
+          {
             keys: ['F', 'Shift + F'],
             separator: '/',
             label: g.tikkunView.cycleScript,
