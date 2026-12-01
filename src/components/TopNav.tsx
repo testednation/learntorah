@@ -32,6 +32,7 @@ export const TopNav: React.FC<TopNavProps> = ({
     { id: 'practice', label: t.nav.practice },
     { id: 'generator', label: t.nav.generator },
     { id: 'tropes', label: t.nav.tropes },
+    { id: 'halachot', label: t.nav.halachot },
     { id: 'library', label: t.nav.library },
     { id: 'sessions', label: t.nav.sessions },
     { id: 'export', label: t.nav.export },

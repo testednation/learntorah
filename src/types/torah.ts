@@ -73,7 +73,7 @@ export type LayoutMode = 'tikkun' | 'focus';
 export type PracticeMode = 'full' | 'trope' | 'vowels' | 'scroll';
 export type MasteryStatus = 'not_started' | 'learning' | 'review' | 'mastered';
 export type VocalRegister = 'bass' | 'baritone' | 'tenor';
-export type AppView = 'practice' | 'generator' | 'tropes' | 'library' | 'sessions' | 'export';
+export type AppView = 'practice' | 'generator' | 'tropes' | 'halachot' | 'library' | 'sessions' | 'export';
 
 export interface AnnotatedCluster {
   text: string;

@@ -22,6 +22,7 @@ export interface TranslationDictionary {
     practice: string;
     generator: string;
     tropes: string;
+    halachot: string;
     library: string;
     sessions: string;
     export: string;
@@ -342,6 +343,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       practice: 'Practice',
       generator: 'Generator',
       tropes: 'Trope Guide',
+      halachot: 'Halachot',
       library: 'Library',
       sessions: 'Sessions',
       export: 'Export',
@@ -661,6 +663,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       practice: 'תרגול',
       generator: 'מחולל תיקון',
       tropes: 'מדריך טעמים',
+      halachot: 'הלכות',
       library: 'ספרייה',
       sessions: 'סשנים',
       export: 'ייצוא',
@@ -980,6 +983,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       practice: 'Práctica',
       generator: 'Generador',
       tropes: 'Guía de Te\'amim',
+      halachot: 'Halajot',
       library: 'Biblioteca',
       sessions: 'Sesiones',
       export: 'Exportar',
@@ -1299,6 +1303,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       practice: 'Практика',
       generator: 'Генератор',
       tropes: 'Таамим',
+      halachot: 'Галахот',
       library: 'Библиотека',
       sessions: 'Сессии',
       export: 'Экспорт',
@@ -1618,6 +1623,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
       practice: 'Pratique',
       generator: 'Générateur',
       tropes: 'Guide Téamim',
+      halachot: 'Halakhot',
       library: 'Bibliothèque',
       sessions: 'Sessions',
       export: 'Exporter',

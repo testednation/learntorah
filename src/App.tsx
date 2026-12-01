@@ -8,6 +8,7 @@ import { Download, Mail, WifiOff } from 'lucide-react';
 import { ContactFeedbackModal, FEEDBACK_EMAIL } from './components/ContactFeedbackForm';
 import { ExportDeployView } from './components/ExportDeployView';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
+import { HalachotView } from './components/HalachotView';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { LibraryView } from './components/LibraryView';
 import { PracticeStudio } from './components/PracticeStudio';
@@ -1020,6 +1021,10 @@ export default function App() {
 
           {activeView === 'tropes' && (
             <TropeGuideView settings={settings} onUpdateSettings={handleUpdateSettings} />
+          )}
+
+          {activeView === 'halachot' && (
+            <HalachotView onOpenBuiltInTorah={handleOpenBuiltInTorah} />
           )}
 
           {activeView === 'library' && (
