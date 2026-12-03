@@ -206,6 +206,7 @@ export interface AppSettings {
   vocalRegister: VocalRegister;
   showEnglish: boolean;
   veilStudyColumn: boolean;
+  highlightMasteryVerses: boolean;
 }
 
 export interface PrintConfig {

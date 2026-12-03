@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   vocalRegister: 'baritone',
   showEnglish: true,
   veilStudyColumn: false,
+  highlightMasteryVerses: true,
 };
 
 const VALID_NIKUD_STYLES = new Set(['vivid', 'cobalt', 'extra-clear', 'monochrome']);

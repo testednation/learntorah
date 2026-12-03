@@ -206,6 +206,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             detail: g.reading.highContrastNikudDetail,
           },
           {
+            keys: ['H'],
+            label: 'Highlight Learning & Review Verses',
+            detail: 'Toggle visual tint and labels for Learning & Needs Review verses',
+          },
+          {
             keys: ['+', '-', '0'],
             separator: '/',
             label: g.reading.scaleText,

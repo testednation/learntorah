@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Clock,
   Compass,
   Eye,
   EyeOff,
@@ -12,7 +13,7 @@ import {
   ScrollText,
   Volume2,
 } from 'lucide-react';
-import { AppSettings, TorahReading } from '../types/torah';
+import { AppSettings, TorahReading, VerseProgress } from '../types/torah';
 import { getHebrewFontClass, parseHebrewVerse } from '../utils/hebrewParser';
 import {
   AnnotatedAmudColumn,
@@ -29,6 +30,7 @@ interface SeferTorahColumnViewProps {
   activeVerseIndex: number;
   rangeLimit: { start: number; end: number } | null;
   settings: AppSettings;
+  progress?: Record<string, VerseProgress>;
   onSelectVerseIndex: (verseIdx: number) => void;
   onClickWordInReading?: (verseIdx: number, wordIdx: number) => void;
 }
@@ -38,6 +40,7 @@ export const SeferTorahColumnView: React.FC<SeferTorahColumnViewProps> = ({
   activeVerseIndex,
   rangeLimit,
   settings,
+  progress = {},
   onSelectVerseIndex,
   onClickWordInReading,
 }) => {
@@ -142,6 +145,14 @@ export const SeferTorahColumnView: React.FC<SeferTorahColumnViewProps> = ({
 
   const effectiveShowMarkers = showStartMarker && !plainScrollTest;
   const effectiveShowLineNums = showLineNumbers && !plainScrollTest;
+  const effectiveHighlightMastery = settings.highlightMasteryVerses && !plainScrollTest;
+
+  const getWordMasteryProgress = (chapter: number, verse: number): VerseProgress | undefined =>
+    progress[`${activeReading.id}:${chapter}:${verse}`];
+
+  const activeVerseProgress = activeVerse
+    ? getWordMasteryProgress(activeVerse.chapter, activeVerse.verse)
+    : undefined;
 
   const studyPeekWords = useMemo(() => {
     if (!activeVerse) return [];
@@ -397,11 +408,39 @@ export const SeferTorahColumnView: React.FC<SeferTorahColumnViewProps> = ({
           ) : activeVerse ? (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#696054] dark:text-[#A69C8E]">
-                <span>
+                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                   <strong className="font-semibold text-[#1E3A8A] dark:text-[#60A5FA]">
                     Selected Verse ({activeReading.book} {activeVerse.chapter}:{activeVerse.verse})
-                  </strong>{' '}
-                  · Click any word in the scroll column below to peek its nikud &amp; hear its trope
+                  </strong>
+                  {effectiveHighlightMastery && activeVerseProgress?.status === 'review' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#854D0E] dark:text-[#FCD34D]">
+                        <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          Needs Review
+                          {activeVerseProgress.practiceCount > 0
+                            ? ` (${activeVerseProgress.practiceCount}×)`
+                            : ''}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  {effectiveHighlightMastery && activeVerseProgress?.status === 'learning' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {activeVerseProgress.practiceCount >= 3
+                            ? `High Learning (${activeVerseProgress.practiceCount}×)`
+                            : `Learning${activeVerseProgress.practiceCount > 0 ? ` (${activeVerseProgress.practiceCount}×)` : ''}`}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>Click any word in the scroll column below to peek its nikud &amp; hear its trope</span>
                 </span>
                 {peekedWord && peekedWord.role === 'reading' && (
                   <span
@@ -536,6 +575,24 @@ export const SeferTorahColumnView: React.FC<SeferTorahColumnViewProps> = ({
                               effectiveShowMarkers &&
                               !tok.isReadingStart;
 
+                            const tokProgress =
+                              effectiveHighlightMastery && tok.role === 'reading'
+                                ? getWordMasteryProgress(tok.chapter, tok.verse)
+                                : undefined;
+                            const isReviewWord = tokProgress?.status === 'review';
+                            const isHighLearningWord =
+                              tokProgress?.status === 'learning' && tokProgress.practiceCount >= 3;
+                            const isLearningWord =
+                              tokProgress?.status === 'learning' && tokProgress.practiceCount < 3;
+
+                            const masteryTooltipNote = isReviewWord
+                              ? ' · Needs Review'
+                              : isHighLearningWord
+                                ? ` · High Learning (${tokProgress?.practiceCount}×)`
+                                : isLearningWord
+                                  ? ' · Learning'
+                                  : '';
+
                             return (
                               <React.Fragment key={tok.id}>
                                 {tIdx > 0 && line.tokens[tIdx - 1]?.kind === 'word' && ' '}
@@ -570,15 +627,21 @@ export const SeferTorahColumnView: React.FC<SeferTorahColumnViewProps> = ({
                                   }
                                   type="button"
                                   onClick={() => handleWordSelect(tok)}
-                                  title={`${activeReading.book} ${tok.chapter}:${tok.verse} — Click to peek vowels & trope`}
+                                  title={`${activeReading.book} ${tok.chapter}:${tok.verse}${masteryTooltipNote} — Click to peek vowels & trope`}
                                   className={`inline cursor-pointer rounded px-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
                                     showStartBadgeHere
                                       ? 'bg-[#9A6B26]/22 font-semibold text-[#1C1917] underline decoration-[#9A6B26] decoration-2 underline-offset-4 dark:bg-[#E2B365]/25 dark:text-[#FFFFFF] dark:decoration-[#E2B365]'
                                       : isCurrentActiveVerse && !plainScrollTest
-                                        ? 'bg-[#1E3A8A]/14 text-[#1E3A8A] dark:bg-[#60A5FA]/22 dark:text-[#93C5FD]'
-                                        : isMutedContext
-                                          ? 'text-[#1C1917]/38 hover:text-[#1C1917]/80 dark:text-[#F2ECE1]/32 dark:hover:text-[#F2ECE1]/75'
-                                          : 'text-[#141210] hover:bg-[#9A6B26]/12 dark:text-[#F5EFE4] dark:hover:bg-[#E2B365]/15'
+                                        ? 'bg-[#1E3A8A]/16 text-[#1E3A8A] ring-1 ring-inset ring-[#1E3A8A]/35 dark:bg-[#60A5FA]/24 dark:text-[#93C5FD] dark:ring-[#60A5FA]/40'
+                                        : isReviewWord
+                                          ? 'bg-[#9A6B26]/16 text-[#141210] underline decoration-dotted decoration-[#9A6B26]/75 underline-offset-4 dark:bg-[#E2B365]/20 dark:text-[#FFFFFF] dark:decoration-[#FCD34D]/80'
+                                          : isHighLearningWord
+                                            ? 'bg-[#1E3A8A]/14 text-[#141210] underline decoration-[#1E3A8A]/60 underline-offset-4 dark:bg-[#60A5FA]/20 dark:text-[#FFFFFF] dark:decoration-[#93C5FD]/70'
+                                            : isLearningWord
+                                              ? 'bg-[#1E3A8A]/8 text-[#141210] dark:bg-[#60A5FA]/12 dark:text-[#F5EFE4]'
+                                              : isMutedContext
+                                                ? 'text-[#1C1917]/38 hover:text-[#1C1917]/80 dark:text-[#F2ECE1]/32 dark:hover:text-[#F2ECE1]/75'
+                                                : 'text-[#141210] hover:bg-[#9A6B26]/12 dark:text-[#F5EFE4] dark:hover:bg-[#E2B365]/15'
                                   }`}
                                 >
                                   {tok.scrollText}

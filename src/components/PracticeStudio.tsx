@@ -16,8 +16,10 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Flag,
   GraduationCap,
   HelpCircle,
+  Highlighter,
   Infinity as InfinityIcon,
   Link2,
   ListTree,
@@ -236,6 +238,9 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   const [wholeTorahInitialTab, setWholeTorahInitialTab] = useState<BrowseMode>('toc');
   const [showTocDrawer, setShowTocDrawer] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+  const [masteryHighlightFilter, setMasteryHighlightFilter] = useState<'all' | 'review' | 'learning'>(
+    'all'
+  );
   const [shortcutToast, setShortcutToast] = useState<{ key: string; label: string } | null>(null);
   const shortcutToastTimerRef = useRef<number | null>(null);
 
@@ -612,19 +617,62 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     };
   }, []);
 
-  // Reading mastery tally
+  // Reading mastery tally (mastered, learning, high-rep learning, and flagged for review)
+  const HIGH_LEARNING_REP_THRESHOLD = 3;
+
   const readingStats = useMemo(() => {
     let mastered = 0;
+    let learning = 0;
+    let highLearning = 0;
+    let review = 0;
     let total = 0;
     for (let i = visibleStart; i <= visibleEnd; i++) {
       const v = activeReading.verses[i];
       if (!v) continue;
       total += 1;
       const k = `${activeReading.id}:${v.chapter}:${v.verse}`;
-      if (progress[k]?.status === 'mastered') mastered += 1;
+      const entry = progress[k];
+      if (!entry) continue;
+      if (entry.status === 'mastered') {
+        mastered += 1;
+      } else if (entry.status === 'review') {
+        review += 1;
+      } else if (entry.status === 'learning') {
+        learning += 1;
+        if (entry.practiceCount >= HIGH_LEARNING_REP_THRESHOLD) {
+          highLearning += 1;
+        }
+      }
     }
-    return { mastered, total };
+    return { mastered, learning, highLearning, review, total };
   }, [activeReading, progress, visibleStart, visibleEnd]);
+
+  const getVerseHighlightTier = useCallback(
+    (verseKey: string): 'review' | 'high-learning' | 'learning' | null => {
+      if (!settings.highlightMasteryVerses) return null;
+      const entry = progress[verseKey];
+      if (!entry) return null;
+      if (entry.status === 'review') {
+        return masteryHighlightFilter === 'learning' ? null : 'review';
+      }
+      if (entry.status === 'learning') {
+        if (masteryHighlightFilter === 'review') return null;
+        return entry.practiceCount >= HIGH_LEARNING_REP_THRESHOLD ? 'high-learning' : 'learning';
+      }
+      return null;
+    },
+    [settings.highlightMasteryVerses, progress, masteryHighlightFilter]
+  );
+
+  const highlightedStreamIndices = useMemo(() => {
+    const indices: number[] = [];
+    for (const item of streamItems) {
+      if (getVerseHighlightTier(item.verseKey) !== null) {
+        indices.push(item.streamIndex);
+      }
+    }
+    return indices;
+  }, [streamItems, getVerseHighlightTier]);
 
   const inspectedWord =
     selectedWordIndex !== null && parsedCurrentWords[selectedWordIndex]
@@ -643,6 +691,24 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     } else {
       setSelectedAppendedIndex(item.streamIndex);
     }
+  };
+
+  const handleCycleVerseMastery = (verseKey: string) => {
+    const cur = progress[verseKey]?.status ?? 'not_started';
+    const next: MasteryStatus =
+      cur === 'not_started'
+        ? 'learning'
+        : cur === 'learning'
+          ? 'review'
+          : cur === 'review'
+            ? 'mastered'
+            : 'not_started';
+    onSetMastery(verseKey, next);
+  };
+
+  const handleQuickToggleReview = (verseKey: string) => {
+    const cur = progress[verseKey]?.status ?? 'not_started';
+    onSetMastery(verseKey, cur === 'review' ? 'not_started' : 'review');
   };
 
   const handleTogglePlayVerse = () => {
@@ -712,6 +778,30 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }, []);
+
+  const jumpToHighlightedVerse = (direction: 1 | -1) => {
+    if (highlightedStreamIndices.length === 0) return;
+    let targetStreamIdx: number;
+    if (direction === 1) {
+      const next = highlightedStreamIndices.find((idx) => idx > activeStreamIdx);
+      targetStreamIdx = next !== undefined ? next : highlightedStreamIndices[0];
+    } else {
+      const prevCandidates = highlightedStreamIndices.filter((idx) => idx < activeStreamIdx);
+      targetStreamIdx =
+        prevCandidates.length > 0
+          ? prevCandidates[prevCandidates.length - 1]
+          : highlightedStreamIndices[highlightedStreamIndices.length - 1];
+    }
+    const targetItem = streamItems[targetStreamIdx];
+    if (!targetItem) return;
+    if (settings.infiniteScroll && targetStreamIdx >= effectiveRenderedCount) {
+      setRenderedCount(Math.min(streamItems.length, targetStreamIdx + 20));
+    }
+    selectStreamItem(targetItem);
+    if (settings.layoutMode === 'tikkun') {
+      window.setTimeout(() => scrollStreamVerseIntoView(targetStreamIdx), 60);
+    }
+  };
 
   const stepVerseByKeyboard = useCallback(
     async (delta: 1 | -1) => {
@@ -788,6 +878,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     veilStudyColumn: settings.veilStudyColumn,
     colorCodeTropes: settings.colorCodeTropes,
     clearNikud: settings.clearNikud,
+    highlightMasteryVerses: settings.highlightMasteryVerses,
     hebrewFontScale: settings.hebrewFontScale,
     syncLeadingWithScale,
     tempo: settings.tempo,
@@ -823,6 +914,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     veilStudyColumn: settings.veilStudyColumn,
     colorCodeTropes: settings.colorCodeTropes,
     clearNikud: settings.clearNikud,
+    highlightMasteryVerses: settings.highlightMasteryVerses,
     hebrewFontScale: settings.hebrewFontScale,
     syncLeadingWithScale,
     tempo: settings.tempo,
@@ -1145,6 +1237,18 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         ctx.flashShortcutToast(
           'N',
           nextNikud ? 'High-Contrast Nikud: On' : 'High-Contrast Nikud: Off'
+        );
+        return;
+      }
+
+      // H -> toggle Learning & Review verse highlights
+      if ((key === 'h' || key === 'H') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextHighlight = !ctx.highlightMasteryVerses;
+        ctx.onUpdateSettings({ highlightMasteryVerses: nextHighlight });
+        ctx.flashShortcutToast(
+          'H',
+          nextHighlight ? 'Mastery Highlights: On' : 'Mastery Highlights: Off'
         );
         return;
       }
@@ -2303,7 +2407,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 id: 'aids' as const,
                 step: 2,
                 title: t.studio.group2Title,
-                summary: 'Trope colors · Ish Matzliach · Aliyot · English',
+                summary: 'Trope colors · Ish Matzliach · Aliyot · Highlights',
               },
               {
                 id: 'layout' as const,
@@ -2579,7 +2683,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
         {/* Expanded Panel for Group 2: Study Marks & Beginner Aids */}
         {openSettingsGroup === 'aids' && (
-          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#E4DCCB] pt-4 sm:grid-cols-2 xl:grid-cols-4 dark:border-[#332E27]">
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#E4DCCB] pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 dark:border-[#332E27]">
             {[
               {
                 id: 'practice-setting-colors',
@@ -2613,6 +2717,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 sub: 'Display meaning below verses when available',
                 checked: settings.showEnglish,
                 onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
+              },
+              {
+                id: 'practice-setting-mastery-highlights',
+                label: 'Highlight Learning & Review',
+                sub: 'Tint & label Learning and Needs Review verses',
+                tip: 'Highlights verses flagged for Review in warm amber and Learning verses in cobalt (with stronger focus for verses practiced 3+ times). Shortcut: H.',
+                checked: settings.highlightMasteryVerses,
+                onToggle: () =>
+                  onUpdateSettings({ highlightMasteryVerses: !settings.highlightMasteryVerses }),
               },
             ].map((item) => (
               <div
@@ -3257,6 +3370,132 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
 
+              {/* Mastery Highlights Bar: Toggle, Filter & Jump to Learning / Review Verses */}
+              <div
+                className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#E4DCCB] py-2 text-[11px] dark:border-[#332E27] ${
+                  settings.hideVerseBoxes
+                    ? 'px-1'
+                    : 'bg-[#FAF7F0]/55 px-5 dark:bg-[#141311]/55'
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        highlightMasteryVerses: !settings.highlightMasteryVerses,
+                      })
+                    }
+                    aria-pressed={settings.highlightMasteryVerses}
+                    title="Visually highlight verses marked Learning or Needs Review (Shortcut: H)"
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      settings.highlightMasteryVerses
+                        ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/16 dark:text-[#FCD34D]'
+                        : 'border-[#E4DCCB] bg-[#FFFFFF] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                    }`}
+                  >
+                    <Highlighter className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>
+                      {settings.highlightMasteryVerses
+                        ? 'Mastery Highlights: On'
+                        : 'Mastery Highlights: Off'}
+                    </span>
+                  </button>
+
+                  {settings.highlightMasteryVerses && (
+                    <div
+                      role="group"
+                      aria-label="Filter highlighted mastery statuses"
+                      className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3EDE1] p-0.5 dark:bg-[#1E1C19]"
+                    >
+                      {(
+                        [
+                          {
+                            id: 'all' as const,
+                            label: `All (${readingStats.review + readingStats.learning})`,
+                          },
+                          {
+                            id: 'review' as const,
+                            label: `Needs Review (${readingStats.review})`,
+                          },
+                          {
+                            id: 'learning' as const,
+                            label: `Learning (${readingStats.learning})`,
+                          },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setMasteryHighlightFilter(tab.id)}
+                          className={`rounded-md px-2 py-0.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            masteryHighlightFilter === tab.id
+                              ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs dark:bg-[#26231F] dark:text-[#F2ECE1]'
+                              : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {settings.highlightMasteryVerses && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#696054] dark:text-[#A69C8E]">
+                      {readingStats.review > 0 || readingStats.learning > 0 ? (
+                        <>
+                          {readingStats.review > 0 && (
+                            <span className="inline-flex items-center gap-1 font-medium text-[#854D0E] dark:text-[#FCD34D]">
+                              <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="font-mono-tabular">{readingStats.review} review</span>
+                            </span>
+                          )}
+                          {readingStats.review > 0 && readingStats.learning > 0 && (
+                            <span aria-hidden="true">·</span>
+                          )}
+                          {readingStats.learning > 0 && (
+                            <span className="inline-flex items-center gap-1 font-medium text-[#1E3A8A] dark:text-[#93C5FD]">
+                              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="font-mono-tabular">
+                                {readingStats.learning} learning
+                                {readingStats.highLearning > 0
+                                  ? ` (${readingStats.highLearning} high-rep)`
+                                  : ''}
+                              </span>
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span>
+                          Flag any verse in the center column or Mastery panel to highlight it here
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {settings.highlightMasteryVerses && highlightedStreamIndices.length > 0 && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => jumpToHighlightedVerse(-1)}
+                      aria-label="Jump to previous highlighted verse"
+                      className="rounded-md border border-[#E4DCCB] bg-[#FFFFFF] p-1 text-[#696054] transition-colors hover:bg-[#F3EDE1] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#F2ECE1]"
+                    >
+                      <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToHighlightedVerse(1)}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#1E1C19] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+                    >
+                      <span>Next Highlighted</span>
+                      <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Column Headings (symmetric 1fr-auto-1fr matching verse rows below; dir=ltr preserves physical left/right Tikkun columns in Hebrew RTL UI) */}
               <div
                 dir="ltr"
@@ -3426,7 +3665,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   const prevVerse = renderIdx > 0 ? renderedStreamItems[renderIdx - 1] : null;
                   const words = parsedRenderedMap.get(verse.streamIndex) ?? [];
                   const isActiveVerse = verse.streamIndex === activeStreamIdx;
-                  const vMastery = progress[verse.verseKey]?.status ?? 'not_started';
+                  const vProgress = progress[verse.verseKey];
+                  const vMastery = vProgress?.status ?? 'not_started';
+                  const vPracticeCount = vProgress?.practiceCount ?? 0;
+                  const highlightTier = getVerseHighlightTier(verse.verseKey);
                   const isVeiled = settings.veilStudyColumn && peekedVerseIdx !== verse.streamIndex;
                   const halfGap = Math.round(settings.verseSpacing / 2);
                   const spineWidth = Math.max(28, settings.columnGap);
@@ -3455,6 +3697,23 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
 
                   const colPaddingX = settings.hideVerseBoxes ? 'px-2' : 'px-5';
 
+                  const studyColumnBgClass =
+                    highlightTier === 'review'
+                      ? settings.clearNikud && !settings.hideVerseBoxes
+                        ? 'bg-[#FDF6E7] dark:bg-[#221B11]'
+                        : ''
+                      : highlightTier === 'high-learning'
+                        ? settings.clearNikud && !settings.hideVerseBoxes
+                          ? 'bg-[#EEF3FD] dark:bg-[#141D2E]'
+                          : ''
+                        : highlightTier === 'learning'
+                          ? settings.clearNikud && !settings.hideVerseBoxes
+                            ? 'bg-[#F5F8FE] dark:bg-[#131924]'
+                            : ''
+                          : settings.clearNikud && !settings.hideVerseBoxes
+                            ? 'bg-[#FFFFFF] dark:bg-[#100F0D]'
+                            : '';
+
                   const studyColumn = (
                     <div
                       key="study"
@@ -3463,11 +3722,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         paddingTop: `${halfGap}px`,
                         paddingBottom: `${halfGap}px`,
                       }}
-                      className={`min-w-0 ${colPaddingX} ${
-                        settings.clearNikud && !settings.hideVerseBoxes
-                          ? 'bg-[#FFFFFF] dark:bg-[#100F0D]'
-                          : ''
-                      }`}
+                      className={`min-w-0 ${colPaddingX} ${studyColumnBgClass}`}
                     >
                       <div
                         style={sharedTikkunTextStyle}
@@ -3680,20 +3935,68 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         />
                       </button>
                       {vMastery === 'mastered' && (
-                        <span
-                          title="Mastered"
-                          className="relative z-10 mt-1 text-[#166534] dark:text-[#86EFAC]"
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCycleVerseMastery(verse.verseKey);
+                          }}
+                          title="Mastered — click to cycle status"
+                          aria-label={`Verse ${verse.chapter}:${verse.verse} Mastered — click to change status`}
+                          className="relative z-10 mt-1 rounded p-0.5 text-[#166534] transition-colors hover:bg-[#166534]/12 dark:text-[#86EFAC] dark:hover:bg-[#4ADE80]/15"
                         >
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                        </span>
+                        </button>
                       )}
                       {vMastery === 'review' && (
-                        <span
-                          title="Needs Review"
-                          className="relative z-10 mt-1 text-[#854D0E] dark:text-[#FCD34D]"
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCycleVerseMastery(verse.verseKey);
+                          }}
+                          title="Flagged for Review — click to mark Mastered"
+                          aria-label={`Verse ${verse.chapter}:${verse.verse} Needs Review — click to cycle status`}
+                          className="relative z-10 mt-1 rounded p-0.5 text-[#854D0E] transition-colors hover:bg-[#9A6B26]/18 dark:text-[#FCD34D] dark:hover:bg-[#E2B365]/22"
                         >
-                          <HelpCircle className="h-3 w-3" aria-hidden="true" />
-                        </span>
+                          <Flag className="h-3 w-3 fill-current" aria-hidden="true" />
+                        </button>
+                      )}
+                      {vMastery === 'learning' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCycleVerseMastery(verse.verseKey);
+                          }}
+                          title={
+                            vPracticeCount >= HIGH_LEARNING_REP_THRESHOLD
+                              ? `High Learning (${vPracticeCount} reps) — click to flag for Review`
+                              : `Learning (${vPracticeCount} reps) — click to flag for Review`
+                          }
+                          aria-label={`Verse ${verse.chapter}:${verse.verse} Learning — click to cycle status`}
+                          className="relative z-10 mt-1 rounded p-0.5 text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/20"
+                        >
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                      {vMastery === 'not_started' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleQuickToggleReview(verse.verseKey);
+                          }}
+                          title={`Flag ${verse.book} ${verse.chapter}:${verse.verse} for Review`}
+                          aria-label={`Flag ${verse.book} ${verse.chapter}:${verse.verse} for Review`}
+                          className={`relative z-10 mt-1 rounded p-0.5 text-[#696054]/55 opacity-0 transition-opacity group-hover/verse:opacity-100 hover:text-[#854D0E] focus-visible:opacity-100 dark:text-[#A69C8E]/55 dark:hover:text-[#FCD34D] ${
+                            settings.hideVerseBoxes
+                              ? 'bg-transparent'
+                              : 'bg-[#FFFFFF] dark:bg-[#1E1C19]'
+                          }`}
+                        >
+                          <Flag className="h-3 w-3" aria-hidden="true" />
+                        </button>
                       )}
                       {settings.veilStudyColumn && (
                         <button
@@ -3777,15 +4080,79 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         dir="ltr"
                         onClick={() => selectStreamItem(verse)}
                         className={`group/verse grid cursor-pointer grid-cols-1 transition-colors md:grid-cols-[1fr_auto_1fr] ${
-                          isActiveVerse
-                            ? settings.hideVerseBoxes
-                              ? 'rounded-md bg-[#1E3A8A]/[0.035] dark:bg-[#60A5FA]/[0.05]'
-                              : 'bg-[#1E3A8A]/[0.04] dark:bg-[#60A5FA]/[0.06]'
-                            : settings.hideVerseBoxes
-                              ? 'rounded-md hover:bg-[#F3EDE1]/45 dark:hover:bg-[#26231F]/35'
-                              : 'hover:bg-[#FAF7F0] dark:hover:bg-[#26231F]/40'
+                          highlightTier === 'review'
+                            ? `${settings.hideVerseBoxes ? 'rounded-md' : ''} bg-[#9A6B26]/[0.09] ring-1 ring-inset ring-[#9A6B26]/30 hover:bg-[#9A6B26]/[0.13] dark:bg-[#E2B365]/[0.12] dark:ring-[#E2B365]/35 dark:hover:bg-[#E2B365]/[0.16]`
+                            : highlightTier === 'high-learning'
+                              ? `${settings.hideVerseBoxes ? 'rounded-md' : ''} bg-[#1E3A8A]/[0.09] ring-1 ring-inset ring-[#1E3A8A]/28 hover:bg-[#1E3A8A]/[0.13] dark:bg-[#60A5FA]/[0.14] dark:ring-[#60A5FA]/35 dark:hover:bg-[#60A5FA]/[0.18]`
+                              : highlightTier === 'learning'
+                                ? `${settings.hideVerseBoxes ? 'rounded-md' : ''} bg-[#1E3A8A]/[0.05] ring-1 ring-inset ring-[#1E3A8A]/18 hover:bg-[#1E3A8A]/[0.08] dark:bg-[#60A5FA]/[0.08] dark:ring-[#60A5FA]/22 dark:hover:bg-[#60A5FA]/[0.12]`
+                                : isActiveVerse
+                                  ? settings.hideVerseBoxes
+                                    ? 'rounded-md bg-[#1E3A8A]/[0.035] dark:bg-[#60A5FA]/[0.05]'
+                                    : 'bg-[#1E3A8A]/[0.04] dark:bg-[#60A5FA]/[0.06]'
+                                  : settings.hideVerseBoxes
+                                    ? 'rounded-md hover:bg-[#F3EDE1]/45 dark:hover:bg-[#26231F]/35'
+                                    : 'hover:bg-[#FAF7F0] dark:hover:bg-[#26231F]/40'
                         }`}
                       >
+                        {/* Explicit non-hue status caption bar when verse is highlighted for Review or Learning */}
+                        {highlightTier && (
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] md:col-span-3 ${colPaddingX}`}
+                          >
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              {highlightTier === 'review' ? (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#854D0E] dark:text-[#FCD34D]">
+                                  <Flag className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+                                  <span>Flagged for Review</span>
+                                </span>
+                              ) : highlightTier === 'high-learning' ? (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>High-Focus Learning</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>Learning</span>
+                                </span>
+                              )}
+                              <span aria-hidden="true" className="text-[#696054] dark:text-[#A69C8E]">
+                                ·
+                              </span>
+                              <span className="font-mono-tabular text-[#696054] dark:text-[#A69C8E]">
+                                {verse.chapter}:{verse.verse}
+                                {vPracticeCount > 0 ? ` · ${vPracticeCount} ${t.studio.reps}` : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {highlightTier !== 'review' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSetMastery(verse.verseKey, 'review');
+                                  }}
+                                  className="text-[11px] font-medium text-[#854D0E] hover:underline whitespace-nowrap dark:text-[#FCD34D]"
+                                >
+                                  Flag Review
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSetMastery(verse.verseKey, 'mastered');
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#166534] hover:underline whitespace-nowrap dark:text-[#86EFAC]"
+                              >
+                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                <span>Mark Mastered</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Mobile-only compact verse metadata bar */}
                         <div
                           className={`flex items-center justify-between pt-2 text-[11px] text-[#696054] md:hidden dark:text-[#A69C8E] ${colPaddingX}`}
@@ -3818,6 +4185,31 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                 <span>Mastered</span>
                               </span>
+                            )}
+                            {vMastery === 'review' && !highlightTier && (
+                              <span className="inline-flex items-center gap-1 text-[#854D0E] dark:text-[#FCD34D]">
+                                <Flag className="h-3 w-3 fill-current" aria-hidden="true" />
+                                <span>Review</span>
+                              </span>
+                            )}
+                            {vMastery === 'learning' && !highlightTier && (
+                              <span className="inline-flex items-center gap-1 text-[#1E3A8A] dark:text-[#93C5FD]">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                <span>Learning</span>
+                              </span>
+                            )}
+                            {vMastery === 'not_started' && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleQuickToggleReview(verse.verseKey);
+                                }}
+                                className="inline-flex items-center gap-1 text-[#696054] hover:text-[#854D0E] dark:text-[#A69C8E] dark:hover:text-[#FCD34D]"
+                              >
+                                <Flag className="h-3 w-3" aria-hidden="true" />
+                                <span>Flag</span>
+                              </button>
                             )}
                             {settings.veilStudyColumn && (
                               <button
@@ -3936,6 +4328,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               activeVerseIndex={activeVerseIndex}
               rangeLimit={rangeLimit}
               settings={settings}
+              progress={progress}
               onSelectVerseIndex={(verseIdx) => {
                 setSelectedAppendedIndex(null);
                 onSelectVerseIndex(verseIdx);
@@ -3959,15 +4352,83 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             />
           ) : (
             /* VERSE-BY-VERSE FOCUS VIEW */
+            (() => {
+              const focusHighlightTier = getVerseHighlightTier(currentVerseKey);
+              const focusReps = progress[currentVerseKey]?.practiceCount ?? 0;
+              const focusContainerClass = settings.hideVerseBoxes
+                ? focusHighlightTier === 'review'
+                  ? 'rounded-xl bg-[#9A6B26]/[0.09] p-4 ring-1 ring-inset ring-[#9A6B26]/30 dark:bg-[#E2B365]/[0.12] dark:ring-[#E2B365]/35'
+                  : focusHighlightTier === 'high-learning'
+                    ? 'rounded-xl bg-[#1E3A8A]/[0.09] p-4 ring-1 ring-inset ring-[#1E3A8A]/28 dark:bg-[#60A5FA]/[0.14] dark:ring-[#60A5FA]/35'
+                    : focusHighlightTier === 'learning'
+                      ? 'rounded-xl bg-[#1E3A8A]/[0.05] p-4 ring-1 ring-inset ring-[#1E3A8A]/18 dark:bg-[#60A5FA]/[0.08] dark:ring-[#60A5FA]/22'
+                      : 'py-2'
+                : focusHighlightTier === 'review'
+                  ? 'rounded-xl border border-[#9A6B26]/45 bg-[#FDF7EA] p-6 sm:p-8 dark:border-[#E2B365]/45 dark:bg-[#231D13]'
+                  : focusHighlightTier === 'high-learning'
+                    ? 'rounded-xl border border-[#1E3A8A]/40 bg-[#F0F5FE] p-6 sm:p-8 dark:border-[#60A5FA]/45 dark:bg-[#161F30]'
+                    : focusHighlightTier === 'learning'
+                      ? 'rounded-xl border border-[#1E3A8A]/25 bg-[#F6F9FE] p-6 sm:p-8 dark:border-[#60A5FA]/30 dark:bg-[#151B27]'
+                      : 'rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 sm:p-8 dark:border-[#332E27] dark:bg-[#1E1C19]';
+
+              return (
             <section className="space-y-5">
               {/* Main Verse Stage */}
-              <div
-                className={
-                  settings.hideVerseBoxes
-                    ? 'py-2'
-                    : 'rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 sm:p-8 dark:border-[#332E27] dark:bg-[#1E1C19]'
-                }
-              >
+              <div className={focusContainerClass}>
+                {/* Highlighted Status Banner in Focus View */}
+                {focusHighlightTier && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4DCCB]/80 pb-2.5 text-xs dark:border-[#332E27]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {focusHighlightTier === 'review' ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#854D0E] dark:text-[#FCD34D]">
+                          <Flag className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
+                          <span>Flagged for Review</span>
+                        </span>
+                      ) : focusHighlightTier === 'high-learning' ? (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>High-Focus Learning</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
+                          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Learning</span>
+                        </span>
+                      )}
+                      {focusReps > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-[#696054] dark:text-[#A69C8E]">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular text-[#696054] dark:text-[#A69C8E]">
+                            {focusReps} {t.studio.reps}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {highlightedStreamIndices.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => jumpToHighlightedVerse(1)}
+                          className="inline-flex items-center gap-1 font-medium text-[#1E3A8A] hover:underline whitespace-nowrap dark:text-[#60A5FA]"
+                        >
+                          <span>Next Highlighted</span>
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSetMastery(currentVerseKey, 'mastered')}
+                        className="inline-flex items-center gap-1 font-medium text-[#166534] hover:underline whitespace-nowrap dark:text-[#86EFAC]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Mark Mastered</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Verse Navigation Bar */}
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E4DCCB] pb-4 dark:border-[#332E27]">
                   <div>
@@ -3996,6 +4457,36 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({
+                          highlightMasteryVerses: !settings.highlightMasteryVerses,
+                        })
+                      }
+                      aria-pressed={settings.highlightMasteryVerses}
+                      title="Toggle highlights for Learning and Needs Review verses (Shortcut: H)"
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                        settings.highlightMasteryVerses
+                          ? 'border-[#9A6B26]/50 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/45 dark:bg-[#E2B365]/16 dark:text-[#FCD34D]'
+                          : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+                      }`}
+                    >
+                      <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Highlights</span>
+                    </button>
+
+                    {settings.highlightMasteryVerses && highlightedStreamIndices.length > 0 && !focusHighlightTier && (
+                      <button
+                        type="button"
+                        onClick={() => jumpToHighlightedVerse(1)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-2 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+                      >
+                        <Flag className="h-3.5 w-3.5 text-[#854D0E] dark:text-[#FCD34D]" aria-hidden="true" />
+                        <span>Next Flagged</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => onTogglePinVerse(buildPinDraftForVerse(currentVerse))}
@@ -4055,11 +4546,23 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                       }}
                       className="rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-2 font-mono-tabular text-xs text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1]"
                     >
-                      {streamItems.map((v) => (
-                        <option key={`${v.verseKey}-${v.streamIndex}`} value={v.streamIndex}>
-                          {v.chapter}:{v.verse}
-                        </option>
-                      ))}
+                      {streamItems.map((v) => {
+                        const st = progress[v.verseKey]?.status;
+                        const marker =
+                          st === 'review'
+                            ? ' ⚑'
+                            : st === 'learning'
+                              ? ' ◷'
+                              : st === 'mastered'
+                                ? ' ✓'
+                                : '';
+                        return (
+                          <option key={`${v.verseKey}-${v.streamIndex}`} value={v.streamIndex}>
+                            {v.chapter}:{v.verse}
+                            {marker}
+                          </option>
+                        );
+                      })}
                     </select>
 
                     <button
@@ -4392,6 +4895,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
             </section>
+              );
+            })()
           )}
         </div>
 

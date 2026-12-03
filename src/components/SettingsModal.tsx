@@ -522,6 +522,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   checked: settings.showEnglish,
                   onToggle: () => onUpdateSettings({ showEnglish: !settings.showEnglish }),
                 },
+                {
+                  id: 'setting-highlight-mastery',
+                  label: 'Highlight Learning & Review Verses',
+                  desc: 'Visually tint and label verses marked as Learning (with extra focus for high-rep verses) or Needs Review in the reading view',
+                  checked: settings.highlightMasteryVerses,
+                  onToggle: () =>
+                    onUpdateSettings({
+                      highlightMasteryVerses: !settings.highlightMasteryVerses,
+                    }),
+                },
               ].map((item) => (
                 <label
                   key={item.id}
