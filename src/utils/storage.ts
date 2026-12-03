@@ -18,6 +18,7 @@ const FAVORITES_KEY = 'tikun_korim_favorites_v1';
 const PINNED_VERSES_KEY = 'tikun_korim_pinned_verses_v1';
 const AUTOSAVE_KEY = 'tikun_korim_autosave_v1';
 const HISTORY_LOG_KEY = 'tikun_korim_history_log_v1';
+const VERSE_NOTES_KEY = 'tikun_korim_verse_notes_v1';
 const MAX_HISTORY_ENTRIES = 5000;
 
 const DB_NAME = 'tikun_korim_offline_db';
@@ -43,6 +44,7 @@ function detectDefaultIsraelSchedule(): boolean {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
+  paperSurface: 'klaf',
   language: 'en',
   israelSchedule: detectDefaultIsraelSchedule(),
   synagogueOfflineMode: false,
@@ -68,13 +70,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   columnGap: 32,
   tempo: 1.0,
   vocalRegister: 'baritone',
+  nusach: 'ashkenaz',
   showEnglish: true,
   veilStudyColumn: false,
   highlightMasteryVerses: true,
+  inlineWordPopover: true,
 };
 
 const VALID_NIKUD_STYLES = new Set(['vivid', 'cobalt', 'extra-clear', 'monochrome']);
 const VALID_UI_LANGUAGES = new Set(['en', 'he', 'es', 'ru', 'fr']);
+const VALID_NUSACH = new Set(['ashkenaz', 'sephardi', 'yemenite', 'high_holiday']);
+const VALID_PAPER_SURFACES = new Set(['klaf', 'chumash', 'sepia', 'obsidian']);
 
 export function loadSettings(): AppSettings {
   try {
@@ -89,6 +95,12 @@ export function loadSettings(): AppSettings {
     }
     if (!VALID_UI_LANGUAGES.has(merged.language)) {
       merged.language = DEFAULT_SETTINGS.language;
+    }
+    if (!VALID_NUSACH.has(merged.nusach)) {
+      merged.nusach = DEFAULT_SETTINGS.nusach;
+    }
+    if (!VALID_PAPER_SURFACES.has(merged.paperSurface)) {
+      merged.paperSurface = DEFAULT_SETTINGS.paperSurface;
     }
     return merged;
   } catch {
@@ -406,6 +418,25 @@ export async function deleteRecording(key: string): Promise<void> {
   });
 }
 
+export function loadVerseNotes(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(VERSE_NOTES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveVerseNotes(notes: Record<string, string>): void {
+  try {
+    localStorage.setItem(VERSE_NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export interface BackupPayload {
   version: 1;
   exportedAt: string;
@@ -416,6 +447,7 @@ export interface BackupPayload {
   favorites?: FavoriteItem[];
   pinnedVerses?: PinnedVerse[];
   practiceHistory?: PracticeLogEntry[];
+  verseNotes?: Record<string, string>;
 }
 
 export function createBackupPayload(): BackupPayload {
@@ -429,6 +461,7 @@ export function createBackupPayload(): BackupPayload {
     favorites: loadFavorites(),
     pinnedVerses: loadPinnedVerses(),
     practiceHistory: loadPracticeHistory(),
+    verseNotes: loadVerseNotes(),
   };
 }
 
@@ -439,6 +472,9 @@ export function restoreBackupPayload(payload: BackupPayload): void {
   if (Array.isArray(payload.favorites)) saveFavorites(payload.favorites);
   if (Array.isArray(payload.pinnedVerses)) savePinnedVerses(payload.pinnedVerses);
   if (Array.isArray(payload.practiceHistory)) savePracticeHistory(payload.practiceHistory);
+  if (payload.verseNotes && typeof payload.verseNotes === 'object') {
+    saveVerseNotes(payload.verseNotes);
+  }
   if (Array.isArray(payload.activityDays)) {
     try {
       localStorage.setItem(ACTIVITY_DAYS_KEY, JSON.stringify(payload.activityDays));

@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   BookOpen,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -18,23 +19,33 @@ import {
   FileSpreadsheet,
   Flag,
   GraduationCap,
+  Headphones,
   HelpCircle,
   Highlighter,
   Infinity as InfinityIcon,
   Link2,
   ListTree,
   Loader2,
+  Maximize2,
+  Minimize2,
   Moon,
   MoveVertical,
   Pin,
   Play,
+  Pointer,
   Repeat,
   RotateCcw,
+  ScrollText,
   Settings,
+  Share2,
   SlidersHorizontal,
+  Smartphone,
+  Sparkles,
   Square,
   Star,
+  StickyNote,
   Sun,
+  TrendingUp,
   Type,
   Unlink,
   Volume2,
@@ -42,6 +53,7 @@ import {
   X,
 } from 'lucide-react';
 import { TROPE_BY_ID, TROPE_FAMILY_META } from '../data/tropes';
+import { useWakeLock } from '../hooks/useWakeLock';
 import {
   AppSettings,
   FavoriteItem,
@@ -58,6 +70,7 @@ import {
 } from '../types/torah';
 import { CurrentWeeklyParshaInfo } from '../utils/currentParsha';
 import { HolidayReadingEntry } from '../utils/holidayReadings';
+import { getPaperSurfaceOption, PAPER_SURFACE_OPTIONS } from '../utils/paperSurfaces';
 import { ProgressCsvReportType } from '../utils/progressCsvExporter';
 import { JewishCalendarStrip } from './JewishCalendarStrip';
 import {
@@ -71,7 +84,7 @@ import {
   stripToScroll,
   toHebrewNumeral,
 } from '../utils/hebrewParser';
-import { tropeAudio } from '../utils/tropeAudio';
+import { NUSACH_OPTIONS, tropeAudio } from '../utils/tropeAudio';
 import {
   findParshaContextForReading,
   getAliyahStartingAt,
@@ -87,14 +100,19 @@ import { useI18n } from '../i18n/I18nContext';
 import { BeginnerGuideBanner, STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
+import { InlineWordPopover, WordPopoverAnchor } from './InlineWordPopover';
 import { KeyboardShortcutsTrigger } from './KeyboardShortcutsModal';
 import { SingleTropeContour, VerseContour } from './MelodicContour';
 import { PinnedVersesDrawer, PinnedVersesQuickCard } from './PinnedVersesDrawer';
+import { MinimapAliyahMarker, ReadingMinimapRail } from './ReadingMinimapRail';
 import { SeferTorahColumnView } from './SeferTorahColumnView';
 import { SettingsModal } from './SettingsModal';
+import { TorahBlessingsModal } from './TorahBlessingsModal';
 import { TorahTocDrawer } from './TorahTocDrawer';
+import { TrickyWordsPanel } from './TrickyWordsPanel';
 import { VoiceRecorder } from './VoiceRecorder';
 import { BrowseMode, WholeTorahPickerModal } from './WholeTorahPickerModal';
+import { buildShareAssignmentUrl, copyTextToClipboard } from '../utils/shareLink';
 
 interface StreamVerseItem {
   streamIndex: number;
@@ -144,6 +162,8 @@ interface PracticeStudioProps {
   onSetMastery: (verseKey: string, status: MasteryStatus) => void;
   onRecordPractice: (verseKey: string) => void;
   onCreateSession: (session: Omit<PracticeSession, 'id' | 'createdAt' | 'lastUsedAt'>) => void;
+  verseNotes?: Record<string, string>;
+  onSaveVerseNote?: (verseKey: string, note: string) => void;
 }
 
 const PRACTICE_MODES: Array<{ id: PracticeMode; label: string }> = [
@@ -224,22 +244,85 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   onSetMastery,
   onRecordPractice,
   onCreateSession,
+  verseNotes = {},
+  onSaveVerseNote,
 }) => {
   const { t } = useI18n();
   const [selectedWordIndex, setSelectedWordIndex] = useState<number | null>(null);
   const [playingWordIndex, setPlayingWordIndex] = useState<number | null>(null);
   const [isPlayingVerse, setIsPlayingVerse] = useState(false);
   const [loopVerse, setLoopVerse] = useState(false);
+  const [callAndResponse, setCallAndResponse] = useState(false);
+  const [autoRampTempo, setAutoRampTempo] = useState(false);
+  const [echoCountdown, setEchoCountdown] = useState<{
+    remainingMs: number;
+    totalMs: number;
+  } | null>(null);
   const [peekedWordKey, setPeekedWordKey] = useState<string | null>(null);
   const [peekedVerseIdx, setPeekedVerseIdx] = useState<number | null>(null);
   const [showSaveSessionModal, setShowSaveSessionModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showBlessingsModal, setShowBlessingsModal] = useState(false);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
+  const [verseNoteDraft, setVerseNoteDraft] = useState('');
+  const [noteSavedFlash, setNoteSavedFlash] = useState(false);
   const [showWholeTorahModal, setShowWholeTorahModal] = useState(false);
   const [wholeTorahInitialTab, setWholeTorahInitialTab] = useState<BrowseMode>('toc');
   const [showTocDrawer, setShowTocDrawer] = useState(false);
   const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
   const [masteryHighlightFilter, setMasteryHighlightFilter] = useState<'all' | 'review' | 'learning'>(
     'all'
+  );
+  const [zenMode, setZenMode] = useState(false);
+  const [yadMode, setYadMode] = useState(false);
+  const [yadWordIndex, setYadWordIndex] = useState(0);
+  const [showTrickyWords, setShowTrickyWords] = useState(false);
+  const [wordPopover, setWordPopover] = useState<{
+    item: StreamVerseItem;
+    word: ParsedWord;
+    anchor: WordPopoverAnchor;
+  } | null>(null);
+  const echoTimerRef = useRef<number | null>(null);
+  const echoIntervalRef = useRef<number | null>(null);
+  const isDrillActiveRef = useRef(false);
+  const playbackConfigRef = useRef({
+    tempo: settings.tempo,
+    vocalRegister: settings.vocalRegister,
+    nusach: settings.nusach,
+    loopVerse,
+    callAndResponse,
+    autoRampTempo,
+    yadMode,
+  });
+  playbackConfigRef.current = {
+    tempo: settings.tempo,
+    vocalRegister: settings.vocalRegister,
+    nusach: settings.nusach,
+    loopVerse,
+    callAndResponse,
+    autoRampTempo,
+    yadMode,
+  };
+
+  const clearEchoTimers = useCallback(() => {
+    if (echoTimerRef.current !== null) {
+      window.clearTimeout(echoTimerRef.current);
+      echoTimerRef.current = null;
+    }
+    if (echoIntervalRef.current !== null) {
+      window.clearInterval(echoIntervalRef.current);
+      echoIntervalRef.current = null;
+    }
+    setEchoCountdown(null);
+  }, []);
+  const wakeLock = useWakeLock();
+  const activePaperSurface = useMemo(
+    () => getPaperSurfaceOption(settings.paperSurface),
+    [settings.paperSurface]
+  );
+  const activeNusachMeta = useMemo(
+    () => NUSACH_OPTIONS.find((n) => n.id === settings.nusach) ?? NUSACH_OPTIONS[0],
+    [settings.nusach]
   );
   const [shortcutToast, setShortcutToast] = useState<{ key: string; label: string } | null>(null);
   const shortcutToastTimerRef = useRef<number | null>(null);
@@ -602,20 +685,62 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     return map;
   }, [renderedStreamItems]);
 
-  // Stop audio when changing verse or reading
+  const minimapAliyahMarkers = useMemo<MinimapAliyahMarker[]>(() => {
+    const labelToShort: Record<string, string> = {
+      ראשון: 'א׳',
+      שני: 'ב׳',
+      שלישי: 'ג׳',
+      רביעי: 'ד׳',
+      חמישי: 'ה׳',
+      שישי: 'ו׳',
+      שביעי: 'ז׳',
+      מפטיר: 'מ׳',
+    };
+    const markers: MinimapAliyahMarker[] = [];
+    for (const item of streamItems) {
+      if (!isTorahBook(item.book)) continue;
+      const boundary = getAliyahStartingAt(item.book, item.chapter, item.verse);
+      if (boundary) {
+        markers.push({
+          index: item.streamIndex,
+          shortHebrew: labelToShort[boundary.hebrewLabel] ?? toHebrewNumeral(markers.length + 1),
+          label: `${boundary.label} (${item.chapter}:${item.verse})`,
+        });
+      }
+    }
+    return markers;
+  }, [streamItems]);
+
+  // Stop audio and echo drills when changing verse or reading
   useEffect(() => {
+    isDrillActiveRef.current = false;
+    clearEchoTimers();
     tropeAudio.stop();
     setIsPlayingVerse(false);
     setPlayingWordIndex(null);
     setSelectedWordIndex(0);
+    setYadWordIndex(0);
     setPeekedWordKey(null);
-  }, [activeReading.id, activeStreamIdx]);
+    setWordPopover(null);
+  }, [activeReading.id, activeStreamIdx, clearEchoTimers]);
+
+  // Sync personal verse note editor with the active verse
+  useEffect(() => {
+    setVerseNoteDraft(verseNotes[currentVerseKey] ?? '');
+    setNoteSavedFlash(false);
+  }, [currentVerseKey, verseNotes]);
+
+  useEffect(() => {
+    setWordPopover(null);
+  }, [settings.layoutMode]);
 
   useEffect(() => {
     return () => {
+      isDrillActiveRef.current = false;
+      clearEchoTimers();
       tropeAudio.stop();
     };
-  }, []);
+  }, [clearEchoTimers]);
 
   // Reading mastery tally (mastered, learning, high-rep learning, and flagged for review)
   const HIGH_LEARNING_REP_THRESHOLD = 3;
@@ -711,8 +836,99 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     onSetMastery(verseKey, cur === 'review' ? 'not_started' : 'review');
   };
 
+  const startVerseRep = (wordsToPlay: ParsedWord[], tempoOverride?: number) => {
+    const cfg = playbackConfigRef.current;
+    const effectiveTempo = tempoOverride ?? cfg.tempo;
+    clearEchoTimers();
+    isDrillActiveRef.current = true;
+    setIsPlayingVerse(true);
+
+    tropeAudio.playVerse(wordsToPlay, {
+      tempo: effectiveTempo,
+      register: cfg.vocalRegister,
+      nusach: cfg.nusach,
+      loop: cfg.loopVerse && !cfg.callAndResponse && !cfg.autoRampTempo,
+      onWordChange: (idx) => {
+        setPlayingWordIndex(idx);
+        if (idx !== null) {
+          setSelectedWordIndex(idx);
+          if (playbackConfigRef.current.yadMode) setYadWordIndex(idx);
+        }
+      },
+      onComplete: () => {
+        if (!isDrillActiveRef.current) {
+          setIsPlayingVerse(false);
+          setPlayingWordIndex(null);
+          return;
+        }
+        const liveCfg = playbackConfigRef.current;
+        const nextTempo = liveCfg.autoRampTempo
+          ? Math.min(1.3, Number((effectiveTempo + 0.1).toFixed(1)))
+          : liveCfg.tempo;
+
+        if (liveCfg.callAndResponse) {
+          setPlayingWordIndex(null);
+          const totalMs = Math.max(
+            2400,
+            Math.min(14000, wordsToPlay.length * Math.round(720 / effectiveTempo))
+          );
+          const startedAt = Date.now();
+          setEchoCountdown({ remainingMs: totalMs, totalMs });
+          echoIntervalRef.current = window.setInterval(() => {
+            const left = Math.max(0, totalMs - (Date.now() - startedAt));
+            setEchoCountdown({ remainingMs: left, totalMs });
+          }, 100);
+          echoTimerRef.current = window.setTimeout(() => {
+            clearEchoTimers();
+            if (!isDrillActiveRef.current) {
+              setIsPlayingVerse(false);
+              return;
+            }
+            const afterCfg = playbackConfigRef.current;
+            if (afterCfg.loopVerse) {
+              const rampTempo = afterCfg.autoRampTempo
+                ? Math.min(1.3, Number((effectiveTempo + 0.1).toFixed(1)))
+                : afterCfg.tempo;
+              if (afterCfg.autoRampTempo && rampTempo > effectiveTempo) {
+                onUpdateSettings({ tempo: rampTempo });
+              }
+              startVerseRep(wordsToPlay, rampTempo);
+            } else {
+              isDrillActiveRef.current = false;
+              setIsPlayingVerse(false);
+              setPlayingWordIndex(null);
+            }
+          }, totalMs);
+          return;
+        }
+
+        if (liveCfg.loopVerse && liveCfg.autoRampTempo) {
+          setPlayingWordIndex(null);
+          if (nextTempo > effectiveTempo) {
+            onUpdateSettings({ tempo: nextTempo });
+          }
+          echoTimerRef.current = window.setTimeout(() => {
+            echoTimerRef.current = null;
+            if (!isDrillActiveRef.current) {
+              setIsPlayingVerse(false);
+              return;
+            }
+            startVerseRep(wordsToPlay, nextTempo);
+          }, 450);
+          return;
+        }
+
+        isDrillActiveRef.current = false;
+        setIsPlayingVerse(false);
+        setPlayingWordIndex(null);
+      },
+    });
+  };
+
   const handleTogglePlayVerse = () => {
-    if (isPlayingVerse) {
+    if (isPlayingVerse || echoCountdown !== null) {
+      isDrillActiveRef.current = false;
+      clearEchoTimers();
       tropeAudio.stop();
       setIsPlayingVerse(false);
       setPlayingWordIndex(null);
@@ -720,42 +936,159 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     }
 
     onRecordPractice(currentVerseKey);
-    setIsPlayingVerse(true);
-    tropeAudio.playVerse(parsedCurrentWords, {
-      tempo: settings.tempo,
-      register: settings.vocalRegister,
-      loop: loopVerse,
-      onWordChange: (idx) => {
-        setPlayingWordIndex(idx);
-        if (idx !== null) setSelectedWordIndex(idx);
-      },
-      onComplete: () => {
-        setIsPlayingVerse(false);
-        setPlayingWordIndex(null);
-      },
-    });
+    startVerseRep(parsedCurrentWords);
   };
 
-  const handleWordClick = (item: StreamVerseItem, word: ParsedWord) => {
+  const handleShareCurrentReading = async () => {
+    const url = buildShareAssignmentUrl({
+      readingId: activeReading.id,
+      verseIndex: currentVerse.baseVerseIdx ?? activeVerseIndex,
+      startIndex: rangeLimit?.start,
+      endIndex: rangeLimit?.end,
+      layoutMode: settings.layoutMode,
+      practiceMode: settings.practiceMode,
+      nusach: settings.nusach,
+      label: activeSessionName || activeReading.title,
+    });
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setShareLinkCopied(true);
+      flashShortcutToast('Link', 'Copied shareable assignment link');
+      window.setTimeout(() => setShareLinkCopied(false), 2200);
+    }
+  };
+
+  const handleCommitVerseNote = (value: string) => {
+    if (!onSaveVerseNote) return;
+    const prev = verseNotes[currentVerseKey] ?? '';
+    if (value.trim() === prev.trim()) return;
+    onSaveVerseNote(currentVerseKey, value);
+    setNoteSavedFlash(true);
+    window.setTimeout(() => setNoteSavedFlash(false), 1800);
+  };
+
+  const handleWordClick = (
+    item: StreamVerseItem,
+    word: ParsedWord,
+    anchorEl?: HTMLElement | null
+  ) => {
     if (item.streamIndex !== activeStreamIdx) {
       selectStreamItem(item);
     }
     setSelectedWordIndex(word.index);
+    if (yadMode) {
+      setYadWordIndex(word.index);
+    }
 
     // In scroll test mode or veiled study mode, clicking peeks this exact word
     const wKey = `${item.streamIndex}:${word.index}`;
     setPeekedWordKey((prev) => (prev === wKey ? null : wKey));
 
+    // Anchor inline word inspector popover if enabled (or in Zen mode where right sidebar is hidden)
+    if ((settings.inlineWordPopover || zenMode) && anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      setWordPopover({
+        item,
+        word,
+        anchor: {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+          top: rect.top,
+          bottom: rect.bottom,
+        },
+      });
+    }
+
     // Stop verse playback if running, then play clicked word's trope motif
+    isDrillActiveRef.current = false;
+    clearEchoTimers();
     setIsPlayingVerse(false);
     setPlayingWordIndex(word.index);
     tropeAudio.playWord(word, {
       tempo: settings.tempo,
       register: settings.vocalRegister,
+      nusach: settings.nusach,
       onComplete: () => {
         setPlayingWordIndex(null);
       },
     });
+  };
+
+  const handleStepYadWord = useCallback(
+    (delta: 1 | -1) => {
+      if (parsedCurrentWords.length === 0) return;
+      const nextIdx = yadWordIndex + delta;
+      if (nextIdx >= 0 && nextIdx < parsedCurrentWords.length) {
+        setYadWordIndex(nextIdx);
+        setSelectedWordIndex(nextIdx);
+        const targetWord = parsedCurrentWords[nextIdx];
+        if (targetWord) {
+          setPlayingWordIndex(targetWord.index);
+          tropeAudio.playWord(targetWord, {
+            tempo: settings.tempo,
+            register: settings.vocalRegister,
+            nusach: settings.nusach,
+            onComplete: () => setPlayingWordIndex(null),
+          });
+        }
+      } else if (delta === 1 && activeStreamIdx < streamItems.length - 1) {
+        const nextVerseItem = streamItems[activeStreamIdx + 1];
+        if (nextVerseItem) {
+          selectStreamItem(nextVerseItem);
+          setYadWordIndex(0);
+          if (settings.layoutMode === 'tikkun') {
+            window.requestAnimationFrame(() => {
+              document
+                .getElementById(`verse-row-${nextVerseItem.streamIndex}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+          }
+        }
+      } else if (delta === -1 && activeStreamIdx > 0) {
+        const prevVerseItem = streamItems[activeStreamIdx - 1];
+        if (prevVerseItem) {
+          selectStreamItem(prevVerseItem);
+          setYadWordIndex(0);
+        }
+      }
+    },
+    [
+      parsedCurrentWords,
+      yadWordIndex,
+      settings.tempo,
+      settings.vocalRegister,
+      settings.nusach,
+      settings.layoutMode,
+      activeStreamIdx,
+      streamItems,
+    ]
+  );
+
+  const handleJumpToTrickyWord = (verseIdx: number, wordIdx: number, tropeId?: string) => {
+    const targetItem = streamItems.find((item) => item.baseVerseIdx === verseIdx);
+    if (targetItem) {
+      if (settings.infiniteScroll && targetItem.streamIndex >= effectiveRenderedCount) {
+        setRenderedCount(Math.min(streamItems.length, targetItem.streamIndex + 24));
+      }
+      selectStreamItem(targetItem);
+      window.setTimeout(() => {
+        setSelectedWordIndex(wordIdx);
+        if (yadMode) setYadWordIndex(wordIdx);
+        if (settings.layoutMode === 'tikkun') {
+          scrollStreamVerseIntoView(targetItem.streamIndex);
+        }
+      }, 60);
+    } else {
+      onSelectVerseIndex(verseIdx);
+      window.setTimeout(() => setSelectedWordIndex(wordIdx), 60);
+    }
+    if (tropeId) {
+      tropeAudio.playTrope(tropeId, {
+        tempo: settings.tempo,
+        register: settings.vocalRegister,
+        nusach: settings.nusach,
+      });
+    }
   };
 
   const handleAdvanceFocusVerse = async () => {
@@ -879,11 +1212,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     colorCodeTropes: settings.colorCodeTropes,
     clearNikud: settings.clearNikud,
     highlightMasteryVerses: settings.highlightMasteryVerses,
+    zenMode,
+    yadMode,
+    wordPopoverOpen: wordPopover !== null,
     hebrewFontScale: settings.hebrewFontScale,
     syncLeadingWithScale,
     tempo: settings.tempo,
     isPlayingVerse,
     stepVerseByKeyboard,
+    handleStepYadWord,
     maybeExtendInfiniteStream,
     selectStreamItem,
     scrollStreamVerseIntoView,
@@ -895,7 +1232,8 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
   });
 
   keyboardStateRef.current = {
-    otherModalsOpen: showSettingsModal || showSaveSessionModal || showWholeTorahModal,
+    otherModalsOpen:
+      showSettingsModal || showSaveSessionModal || showWholeTorahModal || showBlessingsModal,
     showPinnedDrawer,
     showTocDrawer,
     externalOverlayOpen,
@@ -915,11 +1253,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
     colorCodeTropes: settings.colorCodeTropes,
     clearNikud: settings.clearNikud,
     highlightMasteryVerses: settings.highlightMasteryVerses,
+    zenMode,
+    yadMode,
+    wordPopoverOpen: wordPopover !== null,
     hebrewFontScale: settings.hebrewFontScale,
     syncLeadingWithScale,
     tempo: settings.tempo,
     isPlayingVerse,
     stepVerseByKeyboard,
+    handleStepYadWord,
     maybeExtendInfiniteStream,
     selectStreamItem,
     scrollStreamVerseIntoView,
@@ -973,13 +1315,27 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           setShowSettingsModal(false);
           setShowSaveSessionModal(false);
           setShowWholeTorahModal(false);
+          setShowBlessingsModal(false);
+          return;
+        }
+        if (ctx.wordPopoverOpen) {
+          e.preventDefault();
+          setWordPopover(null);
           return;
         }
         if (ctx.isPlayingVerse) {
           e.preventDefault();
+          isDrillActiveRef.current = false;
+          clearEchoTimers();
           tropeAudio.stop();
           setIsPlayingVerse(false);
           setPlayingWordIndex(null);
+          return;
+        }
+        if (ctx.zenMode) {
+          e.preventDefault();
+          setZenMode(false);
+          ctx.flashShortcutToast('Esc', 'Exited Zen Mode');
           return;
         }
       }
@@ -1000,6 +1356,13 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       }
 
       if (ctx.otherModalsOpen || ctx.showPinnedDrawer || ctx.showTocDrawer || ctx.externalOverlayOpen) return;
+
+      // ArrowLeft / ArrowRight -> Step word-by-word when Yad Pointer mode is active (RTL: Left advances, Right goes back)
+      if (ctx.yadMode && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        e.preventDefault();
+        ctx.handleStepYadWord(key === 'ArrowLeft' ? 1 : -1);
+        return;
+      }
 
       // ArrowDown / j -> next verse (auto-loads next Torah chapter with infinite scroll)
       if (key === 'ArrowDown' || key === 'j' || key === 'J') {
@@ -1250,6 +1613,25 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           'H',
           nextHighlight ? 'Mastery Highlights: On' : 'Mastery Highlights: Off'
         );
+        return;
+      }
+
+      // Z -> toggle Zen / Bimah Reading Mode
+      if ((key === 'z' || key === 'Z') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextZen = !ctx.zenMode;
+        setZenMode(nextZen);
+        ctx.flashShortcutToast('Z', nextZen ? 'Zen / Bimah Mode' : 'Standard Studio View');
+        return;
+      }
+
+      // Y -> toggle Yad Pointer (Word-by-Word Blind Reveal)
+      if ((key === 'y' || key === 'Y') && !isInteractiveTarget) {
+        e.preventDefault();
+        const nextYad = !ctx.yadMode;
+        setYadMode(nextYad);
+        if (nextYad) setYadWordIndex(0);
+        ctx.flashShortcutToast('Y', nextYad ? 'Yad Pointer: On (← / →)' : 'Yad Pointer: Off');
         return;
       }
 
@@ -1505,7 +1887,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               {t.studio.playbackTitle}
             </h3>
             <p className="text-xs text-[#696054] dark:text-[#A69C8E]">
-              Ashkenazic / Chabad · {currentVerse.chapter}:{currentVerse.verse}
+              {activeNusachMeta.label} · {currentVerse.chapter}:{currentVerse.verse}
             </p>
           </div>
           <span className="font-mono-tabular text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
@@ -1546,6 +1928,100 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
             <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{loopVerse ? t.studio.loopOn : t.studio.loop}</span>
           </button>
+        </div>
+
+        {/* Call-and-Response ("Listen & Repeat") & Auto-Ramp Tempo Drills */}
+        <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCallAndResponse((prev) => !prev)}
+            aria-pressed={callAndResponse}
+            title="Chants the verse, then pauses silently for your turn to chant back before repeating"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+              callAndResponse
+                ? 'border-[#166534]/55 bg-[#166534]/10 text-[#166534] dark:border-[#4ADE80]/50 dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]'
+                : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Listen &amp; Repeat</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAutoRampTempo((prev) => {
+                const next = !prev;
+                if (next && !loopVerse) setLoopVerse(true);
+                return next;
+              });
+            }}
+            aria-pressed={autoRampTempo}
+            title="Automatically increases playback tempo by +0.1x on each loop up to 1.3x"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+              autoRampTempo
+                ? 'border-[#9A6B26]/55 bg-[#9A6B26]/12 text-[#854D0E] dark:border-[#E2B365]/55 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
+                : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+            }`}
+          >
+            <TrendingUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Auto-Ramp +0.1x</span>
+          </button>
+        </div>
+
+        {/* Live Call-and-Response Echo Window */}
+        {echoCountdown && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 rounded-lg border border-[#166534]/40 bg-[#166534]/8 px-3 py-2.5 dark:border-[#4ADE80]/35 dark:bg-[#4ADE80]/12"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#166534] dark:text-[#86EFAC]">
+                Your Turn to Chant…
+              </span>
+              <span className="font-mono-tabular text-[11px] font-semibold text-[#166534] dark:text-[#86EFAC]">
+                {(echoCountdown.remainingMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#166534]/15 dark:bg-[#4ADE80]/20">
+              <div
+                className="h-full rounded-full bg-[#166534] transition-[width] duration-100 dark:bg-[#4ADE80]"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (echoCountdown.remainingMs / Math.max(1, echoCountdown.totalMs)) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Nusach Cantillation Tradition Selector */}
+        <div className="mt-4">
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="font-medium text-[#696054] dark:text-[#A69C8E]">
+              Cantillation Tradition (Nusach)
+            </span>
+            <span dir="rtl" className="text-[11px] text-[#9A6B26] dark:text-[#E2B365]">
+              {activeNusachMeta.hebrewLabel}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#141311]">
+            {NUSACH_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                title={opt.description}
+                onClick={() => onUpdateSettings({ nusach: opt.id })}
+                className={`rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  settings.nusach === opt.id
+                    ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                    : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                {opt.shortLabel}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Tempo Slider with explicit label and numeric unit */}
@@ -1797,13 +2273,72 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
         )}
       </section>
+
+      {/* Personal Verse Study Note */}
+      {onSaveVerseNote && (
+        <section className="rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-5 dark:border-[#332E27] dark:bg-[#1E1C19]">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              <StickyNote className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
+              <span>Verse Study Note ({currentVerse.chapter}:{currentVerse.verse})</span>
+            </h3>
+            {noteSavedFlash && (
+              <span className="text-[11px] font-medium text-[#166534] dark:text-[#86EFAC]">
+                Saved
+              </span>
+            )}
+          </div>
+          <label htmlFor="personal-verse-note" className="sr-only">
+            Personal study note for {currentVerse.chapter}:{currentVerse.verse}
+          </label>
+          <textarea
+            id="personal-verse-note"
+            rows={2}
+            value={verseNoteDraft}
+            onChange={(e) => setVerseNoteDraft(e.target.value)}
+            onBlur={() => handleCommitVerseNote(verseNoteDraft)}
+            placeholder="e.g., Pause on Zakef, watch Kamatz Katan, soft Vet…"
+            className="w-full rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-3 py-2 text-xs leading-relaxed text-[#1C1917] placeholder:text-[#696054]/70 focus:border-[#1E3A8A] focus:outline-none dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:placeholder:text-[#A69C8E]/70 dark:focus:border-[#60A5FA]"
+          />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#696054] dark:text-[#A69C8E]">
+              Saved locally &amp; included in backups
+            </span>
+            <div className="flex items-center gap-1.5">
+              {verseNoteDraft.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerseNoteDraft('');
+                    handleCommitVerseNote('');
+                  }}
+                  className="rounded-md px-2 py-1 text-[11px] font-medium text-[#696054] hover:bg-[#F3EDE1] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#F2ECE1]"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleCommitVerseNote(verseNoteDraft)}
+                className="rounded-md border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#60A5FA] dark:hover:bg-[#26231F]"
+              >
+                Save Note
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
     </aside>
   );
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-8">
+    <div
+      className={`mx-auto px-4 sm:px-6 lg:px-8 ${
+        zenMode ? 'max-w-[1200px] py-4 pb-24' : 'max-w-[1360px] py-6'
+      }`}
+    >
       {/* Beginner Quick-Start Guide & Glossary Banner */}
-      {showBeginnerGuide && (
+      {!zenMode && showBeginnerGuide && (
         <BeginnerGuideBanner
           onApplyPreset={handleApplyStudyPreset}
           onDismiss={handleDismissGuide}
@@ -1812,21 +2347,24 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
       )}
 
       {/* Live Jewish Calendar Strip: Current Hebrew Date, This Shabbat's Parsha & Current/Upcoming Yom Tov */}
-      <JewishCalendarStrip
-        currentParsha={currentParsha}
-        activeReadingId={activeReading.id}
-        onJumpToCurrentParsha={onJumpToCurrentParsha}
-        onOpenHolidayReading={onOpenHolidayReading}
-        onToggleIsraelSchedule={() =>
-          onUpdateSettings({ israelSchedule: !settings.israelSchedule })
-        }
-        onOpenHolidaysBrowser={() => {
-          setWholeTorahInitialTab('holidays');
-          setShowWholeTorahModal(true);
-        }}
-      />
+      {!zenMode && (
+        <JewishCalendarStrip
+          currentParsha={currentParsha}
+          activeReadingId={activeReading.id}
+          onJumpToCurrentParsha={onJumpToCurrentParsha}
+          onOpenHolidayReading={onOpenHolidayReading}
+          onToggleIsraelSchedule={() =>
+            onUpdateSettings({ israelSchedule: !settings.israelSchedule })
+          }
+          onOpenHolidaysBrowser={() => {
+            setWholeTorahInitialTab('holidays');
+            setShowWholeTorahModal(true);
+          }}
+        />
+      )}
 
       {/* Workspace Toolbar — Organized into 4 Numbered Beginner-Friendly Step Groups */}
+      {!zenMode && (
       <div className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
           {/* Group 1: Passage */}
@@ -2357,8 +2895,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Customize Studio — Positioned on Top for Instant Access to Script, Aids, Layout & Spacing */}
+      {!zenMode && (
       <section
         aria-label={t.settingsModal.title}
         className="mb-6 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#1E1C19]"
@@ -2372,7 +2912,141 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
               {t.studio.customizeSubtitle}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quick Paper Surface Swatches */}
+            <div
+              role="group"
+              aria-label="Reading paper surface theme"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-1.5 py-1 dark:border-[#332E27] dark:bg-[#141311]"
+            >
+              {PAPER_SURFACE_OPTIONS.map((surf) => {
+                const isSelected = settings.paperSurface === surf.id;
+                return (
+                  <button
+                    key={surf.id}
+                    type="button"
+                    title={`${surf.label} — ${surf.description}`}
+                    aria-label={surf.label}
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      onUpdateSettings({
+                        paperSurface: surf.id,
+                        ...(surf.preferredTheme ? { theme: surf.preferredTheme } : {}),
+                      })
+                    }
+                    className={`flex h-5 w-5 items-center justify-center rounded-full border text-[9px] font-bold transition-transform ${
+                      isSelected
+                        ? 'scale-110 ring-2 ring-[#1E3A8A] ring-offset-1 dark:ring-[#60A5FA]'
+                        : 'opacity-80 hover:opacity-100'
+                    }`}
+                    style={{
+                      backgroundColor: surf.swatchBg,
+                      color: surf.swatchText,
+                      borderColor: surf.swatchBorder,
+                    }}
+                  >
+                    א
+                  </button>
+                );
+              })}
+            </div>
+
+            {wakeLock.isSupported && (
+              <button
+                type="button"
+                onClick={() => void wakeLock.toggle()}
+                aria-pressed={wakeLock.isActive}
+                title="Keep screen awake during hands-free reading practice"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  wakeLock.isActive
+                    ? 'border-[#166534]/50 bg-[#166534]/12 text-[#166534] dark:border-[#4ADE80]/50 dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]'
+                    : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                }`}
+              >
+                <Smartphone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{wakeLock.isActive ? 'Screen Awake' : 'Keep Awake'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowTrickyWords((prev) => !prev)}
+              aria-pressed={showTrickyWords}
+              title="Scan current reading for Keri/Ketiv, oversized letters, rare tropes, and dikduk traps"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showTrickyWords
+                  ? 'border-[#9A6B26]/55 bg-[#9A6B26]/14 text-[#854D0E] dark:border-[#E2B365]/55 dark:bg-[#E2B365]/18 dark:text-[#FCD34D]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+              }`}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Tricky Words</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setYadMode((prev) => {
+                  const next = !prev;
+                  if (next) setYadWordIndex(0);
+                  return next;
+                });
+              }}
+              aria-pressed={yadMode}
+              title="Yad Pointer: hide vowels/tropes across the verse and reveal one word at a time (Shortcut: Y)"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                yadMode
+                  ? 'border-[#1E3A8A]/55 bg-[#1E3A8A]/12 text-[#1E3A8A] dark:border-[#60A5FA]/55 dark:bg-[#60A5FA]/18 dark:text-[#93C5FD]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+              }`}
+            >
+              <Pointer className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Yad Pointer</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowBlessingsModal(true)}
+              title="Torah Reading Blessings & Gabbai Bimah Quick-Reference"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2 py-1 text-[11px] font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <ScrollText className="h-3 w-3 shrink-0 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
+              <span>Blessings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShareCurrentReading()}
+              title="Copy a shareable assignment link to this exact reading, verse, mode, and nusach"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                shareLinkCopied
+                  ? 'border-[#166534]/50 bg-[#166534]/10 text-[#166534] dark:border-[#4ADE80]/50 dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+              }`}
+            >
+              {shareLinkCopied ? (
+                <>
+                  <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Link Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Share Link</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZenMode(true)}
+              title="Enter full-width distraction-free Zen / Bimah Reading Mode (Shortcut: Z)"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#1E3A8A]/40 bg-[#1E3A8A]/8 px-2 py-1 text-[11px] font-semibold text-[#1E3A8A] transition-colors hover:bg-[#1E3A8A]/15 whitespace-nowrap shrink-0 dark:border-[#60A5FA]/40 dark:bg-[#60A5FA]/14 dark:text-[#93C5FD] dark:hover:bg-[#60A5FA]/22"
+            >
+              <Maximize2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Zen Mode</span>
+            </button>
+
             {openSettingsGroup !== null && (
               <button
                 type="button"
@@ -2996,26 +3670,110 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           </div>
         )}
       </section>
+      )}
+
+      {/* Tricky Words, Keri/Ketiv & Rare Tropes Auto-Scanner */}
+      {showTrickyWords && !zenMode && (
+        <TrickyWordsPanel
+          activeReading={activeReading}
+          visibleStart={visibleStart}
+          visibleEnd={visibleEnd}
+          studyFontClass={studyFontClass}
+          progress={progress}
+          onJumpToWord={handleJumpToTrickyWord}
+          onFlagVerseForReview={handleQuickToggleReview}
+          onClose={() => setShowTrickyWords(false)}
+        />
+      )}
+
+      {/* Active Yad Pointer Blind-Reveal Control Bar */}
+      {yadMode && (
+        <div
+          role="region"
+          aria-label="Yad Pointer word-by-word reveal controls"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E3A8A]/40 bg-[#1E3A8A]/[0.07] px-4 py-2.5 text-xs dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/[0.12]"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Pointer className="h-4 w-4 shrink-0 text-[#1E3A8A] dark:text-[#60A5FA]" aria-hidden="true" />
+            <span className="font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+              Yad Pointer Active
+            </span>
+            <span aria-hidden="true" className="text-[#696054] dark:text-[#A69C8E]">
+              ·
+            </span>
+            <span className="font-mono-tabular text-[#696054] dark:text-[#A69C8E]">
+              {currentVerse.chapter}:{currentVerse.verse} · Word {Math.min(yadWordIndex + 1, Math.max(1, parsedCurrentWords.length))} of {parsedCurrentWords.length}
+            </span>
+            <span className="hidden text-[11px] text-[#696054] sm:inline dark:text-[#A69C8E]">
+              (← next word · → previous word)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleStepYadWord(1)}
+              className="inline-flex items-center gap-1 rounded-md border border-[#1E3A8A]/40 bg-[#FFFFFF] px-2.5 py-1 text-xs font-semibold text-[#1E3A8A] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#60A5FA]/45 dark:bg-[#191714] dark:text-[#93C5FD] dark:hover:bg-[#26231F]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Next Word</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepYadWord(-1)}
+              className="inline-flex items-center gap-1 rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap dark:border-[#332E27] dark:bg-[#191714] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <span>Prev Word</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const w = parsedCurrentWords[yadWordIndex];
+                if (w) {
+                  tropeAudio.playWord(w, {
+                    tempo: settings.tempo,
+                    register: settings.vocalRegister,
+                    nusach: settings.nusach,
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-[#1E3A8A] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#172E6E] whitespace-nowrap dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+            >
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Chant</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setYadMode(false)}
+              className="rounded-md border border-[#E4DCCB] bg-[#FFFFFF] px-2 py-1 text-xs font-medium text-[#696054] transition-colors hover:text-[#1C1917] whitespace-nowrap dark:border-[#332E27] dark:bg-[#191714] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+            >
+              Exit Yad
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Area: Two-Column Tikkun OR Full Column OR Verse-by-Verse Focus */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Stage (Left / Top 8 Columns) */}
-        <div className="space-y-5 lg:col-span-8">
+        {/* Stage (Left / Top 8 Columns, or Full 12 Columns in Zen Mode) */}
+        <div className={`space-y-5 ${zenMode ? 'lg:col-span-12' : 'lg:col-span-8'}`}>
           {settings.layoutMode === 'tikkun' ? (
-            /* CLASSIC TWO-COLUMN TIKKUN VIEW */
+            /* CLASSIC TWO-COLUMN TIKKUN VIEW + SCROLL-SYNCED MINIMAP RAIL */
+            <div className="flex items-start gap-3">
             <section
-              className={
+              className={`min-w-0 flex-1 ${
                 settings.hideVerseBoxes
                   ? 'bg-transparent'
-                  : 'overflow-hidden rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] dark:border-[#332E27] dark:bg-[#1E1C19]'
-              }
+                  : `overflow-hidden rounded-xl border ${activePaperSurface.stageClasses}`
+              }`}
             >
               {/* Parsha Header */}
               <div
-                className={`flex flex-wrap items-center justify-between gap-4 border-b border-[#E4DCCB] py-4 dark:border-[#332E27] ${
+                className={`flex flex-wrap items-center justify-between gap-4 border-b py-4 ${
                   settings.hideVerseBoxes
-                    ? 'px-1'
-                    : 'bg-[#FAF7F0]/70 px-6 dark:bg-[#141311]/70'
+                    ? 'border-[#E4DCCB] px-1 dark:border-[#332E27]'
+                    : `px-6 ${activePaperSurface.headerBarClasses}`
                 }`}
               >
                 <div>
@@ -3735,25 +4493,34 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         {words.map((word, wIdx) => {
                           const isWordPlaying = isActiveVerse && playingWordIndex === word.index;
                           const isWordSelected = isActiveVerse && selectedWordIndex === word.index;
+                          const isYadRevealed = yadMode && isActiveVerse && yadWordIndex === word.index;
+                          const isYadHidden = yadMode && !isYadRevealed;
                           const isPeeked = peekedWordKey === `${verse.streamIndex}:${word.index}`;
-                          const displayStr = isPeeked
+                          const displayStr = isYadRevealed || isPeeked
                             ? word.full
-                            : formatWordForMode(word, settings.practiceMode);
+                            : isYadHidden
+                              ? word.scroll
+                              : formatWordForMode(word, settings.practiceMode);
                           const showIshOnWord =
                             settings.ishMatzliachMarks &&
-                            (isPeeked ||
+                            !isYadHidden &&
+                            (isYadRevealed ||
+                              isPeeked ||
                               settings.practiceMode === 'full' ||
                               settings.practiceMode === 'vowels');
 
                           const showBegedkefetOnWord =
                             settings.highlightBegedkefet &&
-                            (isPeeked ||
+                            !isYadHidden &&
+                            (isYadRevealed ||
+                              isPeeked ||
                               settings.practiceMode === 'full' ||
                               settings.practiceMode === 'vowels');
 
                           const showHighContrastOnWord =
                             settings.clearNikud &&
-                            (isPeeked || settings.practiceMode !== 'scroll');
+                            !isYadHidden &&
+                            (isYadRevealed || isPeeked || settings.practiceMode !== 'scroll');
 
                           return (
                             <React.Fragment key={word.index}>
@@ -3763,23 +4530,29 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                 tabIndex={0}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleWordClick(verse, word);
+                                  handleWordClick(verse, word, e.currentTarget);
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
                                     e.stopPropagation();
-                                    handleWordClick(verse, word);
+                                    handleWordClick(verse, word, e.currentTarget);
                                   }
                                 }}
                                 className={`cursor-pointer rounded transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
-                                  isPeeked ? studyFontClass : ''
-                                } ${getWordToneClass(word, isDark)} ${
-                                  isWordPlaying
-                                    ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
-                                    : isWordSelected
-                                      ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
-                                      : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                                  isYadRevealed || isPeeked
+                                    ? studyFontClass
+                                    : isYadHidden
+                                      ? `${scrollFontClass} opacity-65`
+                                      : ''
+                                } ${isYadHidden ? '' : getWordToneClass(word, isDark)} ${
+                                  isYadRevealed
+                                    ? 'bg-[#1E3A8A]/14 px-1 ring-2 ring-[#1E3A8A] dark:bg-[#60A5FA]/24 dark:ring-[#60A5FA]'
+                                    : isWordPlaying
+                                      ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
+                                      : isWordSelected
+                                        ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                        : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
                                 }`}
                               >
                                 <HebrewRichWord
@@ -3827,6 +4600,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                         {words.map((word, wIdx) => {
                           const isWordPlaying = isActiveVerse && playingWordIndex === word.index;
                           const isWordSelected = isActiveVerse && selectedWordIndex === word.index;
+                          const isYadPointed = yadMode && isActiveVerse && yadWordIndex === word.index;
 
                           return (
                             <React.Fragment key={word.index}>
@@ -3836,21 +4610,23 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                 tabIndex={0}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleWordClick(verse, word);
+                                  handleWordClick(verse, word, e.currentTarget);
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
                                     e.stopPropagation();
-                                    handleWordClick(verse, word);
+                                    handleWordClick(verse, word, e.currentTarget);
                                   }
                                 }}
                                 className={`cursor-pointer rounded transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
-                                  isWordPlaying
-                                    ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
-                                    : isWordSelected
-                                      ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
-                                      : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                                  isYadPointed
+                                    ? 'bg-[#1E3A8A]/16 px-0.5 ring-2 ring-[#1E3A8A] dark:bg-[#60A5FA]/24 dark:ring-[#60A5FA]'
+                                    : isWordPlaying
+                                      ? 'bg-[#1E3A8A]/18 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/28 dark:ring-[#60A5FA]'
+                                      : isWordSelected
+                                        ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                        : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
                                 }`}
                               >
                                 {word.scroll}
@@ -4253,6 +5029,22 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                             {verse.english}
                           </p>
                         )}
+
+                        {verseNotes[verse.verseKey]?.trim() && (
+                          <p
+                            dir="ltr"
+                            className={`flex items-start gap-1.5 pb-2 text-xs leading-relaxed text-[#854D0E] md:col-span-3 dark:text-[#FCD34D] ${colPaddingX}`}
+                          >
+                            <StickyNote
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9A6B26] dark:text-[#E2B365]"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <strong className="font-semibold">Note: </strong>
+                              {verseNotes[verse.verseKey]}
+                            </span>
+                          </p>
+                        )}
                       </div>
                     </React.Fragment>
                   );
@@ -4321,6 +5113,25 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
             </section>
+            <ReadingMinimapRail
+              readingId={activeReading.id}
+              verses={streamItems}
+              startOffset={0}
+              currentVerseIndex={activeStreamIdx}
+              progressMap={progress}
+              pinnedVerseIds={pinnedIdSet}
+              aliyahMarkers={minimapAliyahMarkers}
+              onJumpToVerse={(streamIdx) => {
+                const target = streamItems[streamIdx];
+                if (!target) return;
+                if (settings.infiniteScroll && streamIdx >= effectiveRenderedCount) {
+                  setRenderedCount(Math.min(streamItems.length, streamIdx + 24));
+                }
+                selectStreamItem(target);
+                window.setTimeout(() => scrollStreamVerseIntoView(streamIdx), 50);
+              }}
+            />
+            </div>
           ) : settings.layoutMode === 'column' ? (
             /* FULL SEFER TORAH COLUMN (42-LINE AMUD) VIEW */
             <SeferTorahColumnView
@@ -4346,6 +5157,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                   tropeAudio.playTrope(targetWord.primaryTropeId, {
                     tempo: settings.tempo,
                     register: settings.vocalRegister,
+                    nusach: settings.nusach,
                   });
                 }
               }}
@@ -4369,7 +5181,7 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     ? 'rounded-xl border border-[#1E3A8A]/40 bg-[#F0F5FE] p-6 sm:p-8 dark:border-[#60A5FA]/45 dark:bg-[#161F30]'
                     : focusHighlightTier === 'learning'
                       ? 'rounded-xl border border-[#1E3A8A]/25 bg-[#F6F9FE] p-6 sm:p-8 dark:border-[#60A5FA]/30 dark:bg-[#151B27]'
-                      : 'rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-6 sm:p-8 dark:border-[#332E27] dark:bg-[#1E1C19]';
+                      : `rounded-xl border p-6 sm:p-8 ${activePaperSurface.stageClasses}`;
 
               return (
             <section className="space-y-5">
@@ -4639,18 +5451,21 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     {parsedCurrentWords.map((word) => {
                       const isWordPlaying = playingWordIndex === word.index;
                       const isWordSelected = selectedWordIndex === word.index;
-                      const isPeeked = peekedWordKey === `${currentVerse.streamIndex}:${word.index}`;
+                      const isYadRevealed = yadMode && yadWordIndex === word.index;
+                      const isPeeked =
+                        isYadRevealed ||
+                        peekedWordKey === `${currentVerse.streamIndex}:${word.index}`;
                       return (
                         <button
                           key={word.index}
                           type="button"
-                          onClick={() => handleWordClick(currentVerse, word)}
+                          onClick={(e) => handleWordClick(currentVerse, word, e.currentTarget)}
                           className={`rounded-lg px-2 py-1 transition-all ${
                             isPeeked
                               ? `${studyFontClass} bg-[#1E3A8A]/12 text-[#1E3A8A] ring-1 ring-[#1E3A8A]/40 dark:bg-[#60A5FA]/20 dark:text-[#93C5FD]`
                               : 'text-[#1C1917] hover:bg-[#F3EDE1] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
                           } ${
-                            isWordPlaying
+                            isYadRevealed || isWordPlaying
                               ? 'ring-2 ring-[#1E3A8A] dark:ring-[#60A5FA]'
                               : isWordSelected
                                 ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/18'
@@ -4683,25 +5498,34 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                     {parsedCurrentWords.map((word) => {
                       const isWordPlaying = playingWordIndex === word.index;
                       const isWordSelected = selectedWordIndex === word.index;
-                      const displayStr = formatWordForMode(word, settings.practiceMode);
+                      const isYadRevealed = yadMode && yadWordIndex === word.index;
+                      const isYadHidden = yadMode && !isYadRevealed;
+                      const displayStr = isYadRevealed
+                        ? word.full
+                        : isYadHidden
+                          ? word.scroll
+                          : formatWordForMode(word, settings.practiceMode);
                       const showIshOnWord =
                         settings.ishMatzliachMarks &&
-                        (settings.practiceMode === 'full' ||
+                        !isYadHidden &&
+                        (isYadRevealed ||
+                          settings.practiceMode === 'full' ||
                           settings.practiceMode === 'vowels');
                       return (
                         <button
                           key={word.index}
                           type="button"
-                          onClick={() => handleWordClick(currentVerse, word)}
-                          className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${getWordToneClass(
-                            word,
-                            isDark
-                          )} ${
-                            isWordPlaying
-                              ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
-                              : isWordSelected
-                                ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
-                                : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
+                          onClick={(e) => handleWordClick(currentVerse, word, e.currentTarget)}
+                          className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
+                            isYadHidden ? `${scrollFontClass} opacity-65` : getWordToneClass(word, isDark)
+                          } ${
+                            isYadRevealed
+                              ? 'bg-[#1E3A8A]/14 ring-2 ring-[#1E3A8A] dark:bg-[#60A5FA]/24 dark:ring-[#60A5FA]'
+                              : isWordPlaying
+                                ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
+                                : isWordSelected
+                                  ? 'bg-[#9A6B26]/14 dark:bg-[#E2B365]/20'
+                                  : 'hover:bg-[#F3EDE1] dark:hover:bg-[#26231F]'
                           }`}
                         >
                           <HebrewRichWord
@@ -4709,11 +5533,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                             showIshMatzliach={showIshOnWord}
                             highlightBegedkefet={
                               settings.highlightBegedkefet &&
-                              (settings.practiceMode === 'full' ||
+                              !isYadHidden &&
+                              (isYadRevealed ||
+                                settings.practiceMode === 'full' ||
                                 settings.practiceMode === 'vowels')
                             }
                             highContrastNikud={
-                              settings.clearNikud && settings.practiceMode !== 'scroll'
+                              settings.clearNikud &&
+                              !isYadHidden &&
+                              (isYadRevealed || settings.practiceMode !== 'scroll')
                             }
                             nikudContrastStyle={settings.nikudContrastStyle}
                             clusterTrackingEm={settings.hebrewTracking}
@@ -4750,25 +5578,36 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                             {clause.words.map((word) => {
                               const isWordPlaying = playingWordIndex === word.index;
                               const isWordSelected = selectedWordIndex === word.index;
-                              const displayStr = formatWordForMode(word, settings.practiceMode);
+                              const isYadRevealed = yadMode && yadWordIndex === word.index;
+                              const isYadHidden = yadMode && !isYadRevealed;
+                              const displayStr = isYadRevealed
+                                ? word.full
+                                : isYadHidden
+                                  ? word.scroll
+                                  : formatWordForMode(word, settings.practiceMode);
                               const showIshOnWord =
                                 settings.ishMatzliachMarks &&
-                                (settings.practiceMode === 'full' ||
+                                !isYadHidden &&
+                                (isYadRevealed ||
+                                  settings.practiceMode === 'full' ||
                                   settings.practiceMode === 'vowels');
                               return (
                                 <button
                                   key={word.index}
                                   type="button"
-                                  onClick={() => handleWordClick(currentVerse, word)}
-                                  className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${getWordToneClass(
-                                    word,
-                                    isDark
-                                  )} ${
-                                    isWordPlaying
-                                      ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
-                                      : isWordSelected
-                                        ? 'bg-[#FFFFFF]/80 ring-1 ring-[#9A6B26]/50 dark:bg-[#26231F] dark:ring-[#E2B365]/60'
-                                        : 'hover:bg-[#FFFFFF]/70 dark:hover:bg-[#26231F]/80'
+                                  onClick={(e) => handleWordClick(currentVerse, word, e.currentTarget)}
+                                  className={`rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] ${
+                                    isYadHidden
+                                      ? `${scrollFontClass} opacity-65`
+                                      : getWordToneClass(word, isDark)
+                                  } ${
+                                    isYadRevealed
+                                      ? 'bg-[#1E3A8A]/14 ring-2 ring-[#1E3A8A] dark:bg-[#60A5FA]/24 dark:ring-[#60A5FA]'
+                                      : isWordPlaying
+                                        ? 'bg-[#1E3A8A]/20 ring-1 ring-[#1E3A8A] dark:bg-[#60A5FA]/30 dark:ring-[#60A5FA]'
+                                        : isWordSelected
+                                          ? 'bg-[#FFFFFF]/80 ring-1 ring-[#9A6B26]/50 dark:bg-[#26231F] dark:ring-[#E2B365]/60'
+                                          : 'hover:bg-[#FFFFFF]/70 dark:hover:bg-[#26231F]/80'
                                   }`}
                                 >
                                   <HebrewRichWord
@@ -4776,11 +5615,15 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                                     showIshMatzliach={showIshOnWord}
                                     highlightBegedkefet={
                                       settings.highlightBegedkefet &&
-                                      (settings.practiceMode === 'full' ||
+                                      !isYadHidden &&
+                                      (isYadRevealed ||
+                                        settings.practiceMode === 'full' ||
                                         settings.practiceMode === 'vowels')
                                     }
                                     highContrastNikud={
-                                      settings.clearNikud && settings.practiceMode !== 'scroll'
+                                      settings.clearNikud &&
+                                      !isYadHidden &&
+                                      (isYadRevealed || settings.practiceMode !== 'scroll')
                                     }
                                     nikudContrastStyle={settings.nikudContrastStyle}
                                     clusterTrackingEm={settings.hebrewTracking}
@@ -4863,6 +5706,24 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
                 </div>
               )}
 
+              {verseNotes[currentVerseKey]?.trim() && (
+                <div
+                  className={
+                    settings.hideVerseBoxes
+                      ? 'border-t border-[#E4DCCB] pt-4 dark:border-[#332E27]'
+                      : 'rounded-xl border border-[#9A6B26]/35 bg-[#9A6B26]/6 p-4 dark:border-[#E2B365]/35 dark:bg-[#E2B365]/10'
+                  }
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#854D0E] dark:text-[#FCD34D]">
+                    <StickyNote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Personal Study Note ({currentVerse.chapter}:{currentVerse.verse})</span>
+                  </div>
+                  <p className="mt-1 text-sm leading-relaxed text-[#1C1917] dark:text-[#F2ECE1]">
+                    {verseNotes[currentVerseKey]}
+                  </p>
+                </div>
+              )}
+
               {/* Compact Sefer Torah Scroll Strip underneath Focus Stage for comparison */}
               {settings.practiceMode !== 'scroll' && (
                 <div
@@ -4900,9 +5761,168 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
           )}
         </div>
 
-        {/* Control & Concept Deck (Right 4 Columns) */}
-        <div className="lg:col-span-4">{renderControlDeck()}</div>
+        {/* Control & Concept Deck (Right 4 Columns — hidden in Zen Mode) */}
+        {!zenMode && <div className="lg:col-span-4">{renderControlDeck()}</div>}
       </div>
+
+      {/* Floating Bottom Zen / Bimah Control Dock */}
+      {zenMode && (
+        <div
+          role="toolbar"
+          aria-label="Zen reading controls"
+          className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#D8CCB7] bg-[#FFFFFF]/95 px-3 py-2 shadow-2xl backdrop-blur-md dark:border-[#3D362C] dark:bg-[#191714]/95"
+        >
+          <button
+            type="button"
+            onClick={handleTogglePlayVerse}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#172E6E] whitespace-nowrap shrink-0 dark:bg-[#60A5FA] dark:text-[#141311] dark:hover:bg-[#93C5FD]"
+          >
+            {isPlayingVerse ? (
+              <>
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Stop</span>
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Play {currentVerse.chapter}:{currentVerse.verse}</span>
+              </>
+            )}
+          </button>
+
+          <div className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#141311]">
+            <button
+              type="button"
+              onClick={() => void stepVerseByKeyboard(-1)}
+              aria-label="Previous verse"
+              className="p-1.5 text-[#1C1917] hover:bg-[#F3EDE1] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <span className="border-x border-[#E4DCCB] px-2 font-mono-tabular text-[11px] text-[#696054] dark:border-[#332E27] dark:text-[#A69C8E]">
+              {activeStreamIdx + 1}/{streamItems.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => void stepVerseByKeyboard(1)}
+              aria-label="Next verse"
+              className="p-1.5 text-[#1C1917] hover:bg-[#F3EDE1] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+            >
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setYadMode((prev) => {
+                const next = !prev;
+                if (next) setYadWordIndex(0);
+                return next;
+              });
+            }}
+            aria-pressed={yadMode}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              yadMode
+                ? 'border-[#1E3A8A] bg-[#1E3A8A]/12 text-[#1E3A8A] dark:border-[#60A5FA] dark:bg-[#60A5FA]/18 dark:text-[#93C5FD]'
+                : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#1C1917] hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]'
+            }`}
+          >
+            <Pointer className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Yad</span>
+          </button>
+
+          <div
+            dir="ltr"
+            className="inline-flex items-center rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] dark:border-[#332E27] dark:bg-[#141311]"
+          >
+            <button
+              type="button"
+              aria-label="Decrease text size"
+              onClick={() => handleDynamicScaleChange(settings.hebrewFontScale - 0.1)}
+              className="px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              aria-label="Increase text size"
+              onClick={() => handleDynamicScaleChange(settings.hebrewFontScale + 0.1)}
+              className="border-l border-[#E4DCCB] px-2 py-1 text-xs font-semibold text-[#696054] hover:text-[#1C1917] dark:border-[#332E27] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]"
+            >
+              A+
+            </button>
+          </div>
+
+          {wakeLock.isSupported && (
+            <button
+              type="button"
+              onClick={() => void wakeLock.toggle()}
+              aria-pressed={wakeLock.isActive}
+              title="Keep screen awake"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                wakeLock.isActive
+                  ? 'border-[#166534]/50 bg-[#166534]/12 text-[#166534] dark:border-[#4ADE80]/50 dark:bg-[#4ADE80]/15 dark:text-[#86EFAC]'
+                  : 'border-[#E4DCCB] bg-[#FAF7F0] text-[#696054] dark:border-[#332E27] dark:bg-[#141311] dark:text-[#A69C8E]'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{wakeLock.isActive ? 'Awake' : 'Wake'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowBlessingsModal(true)}
+            title="Torah Reading Blessings & Bimah Reference"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+          >
+            <ScrollText className="h-3.5 w-3.5 text-[#9A6B26] dark:text-[#E2B365]" aria-hidden="true" />
+            <span>Blessings</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setZenMode(false)}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E4DCCB] bg-[#FAF7F0] px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F3EDE1] whitespace-nowrap shrink-0 dark:border-[#332E27] dark:bg-[#141311] dark:text-[#F2ECE1] dark:hover:bg-[#26231F]"
+          >
+            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Exit Zen</span>
+          </button>
+        </div>
+      )}
+
+      {/* Inline Anchored Word Popover Inspector */}
+      {wordPopover && (
+        <InlineWordPopover
+          word={wordPopover.word}
+          anchor={wordPopover.anchor}
+          readingBook={wordPopover.item.book}
+          chapter={wordPopover.item.chapter}
+          verse={wordPopover.item.verse}
+          scrollFont={settings.scrollFont}
+          clearNikud={settings.clearNikud}
+          nikudContrastStyle={settings.nikudContrastStyle}
+          ishMatzliachMarks={settings.ishMatzliachMarks}
+          highlightBegedkefet={settings.highlightBegedkefet}
+          nusach={settings.nusach}
+          vocalRegister={settings.vocalRegister}
+          verseStatus={progress[wordPopover.item.verseKey]?.status ?? 'not_started'}
+          isPinned={pinnedIdSet.has(getPinIdForStreamVerse(wordPopover.item))}
+          onPlayWord={(w) => {
+            setPlayingWordIndex(w.index);
+            tropeAudio.playWord(w, {
+              tempo: settings.tempo,
+              register: settings.vocalRegister,
+              nusach: settings.nusach,
+              onComplete: () => setPlayingWordIndex(null),
+            });
+          }}
+          onSetVerseStatus={(status) => onSetMastery(wordPopover.item.verseKey, status)}
+          onTogglePin={() => onTogglePinVerse(buildPinDraftForVerse(wordPopover.item))}
+          onClose={() => setWordPopover(null)}
+        />
+      )}
 
       {/* Save Practice Session Modal */}
       {showSaveSessionModal && (
@@ -5090,6 +6110,10 @@ export const PracticeStudio: React.FC<PracticeStudioProps> = ({
         onUpdatePinNote={onUpdatePinNote}
         onRemovePin={onRemovePinVerse}
         onClose={() => setShowPinnedDrawer(false)}
+      />
+      <TorahBlessingsModal
+        isOpen={showBlessingsModal}
+        onClose={() => setShowBlessingsModal(false)}
       />
 
       {shortcutToast && (

@@ -60,6 +60,7 @@ import {
   loadProgress,
   loadSessions,
   loadSettings,
+  loadVerseNotes,
   recordPracticeActivityToday,
   restoreBackupPayload,
   saveAutosaveState,
@@ -69,7 +70,10 @@ import {
   saveProgress,
   saveSessions,
   saveSettings,
+  saveVerseNotes,
 } from './utils/storage';
+import { parseShareAssignmentFromLocation } from './utils/shareLink';
+import { SmartReviewItem } from './utils/spacedReview';
 import { LoadedTorahExportBundle, TorahExportOptions } from './utils/torahExporter';
 import { resolveBuiltInTorahId, warmupWholeTorahCache } from './utils/wholeTorah';
 
@@ -108,6 +112,7 @@ export default function App() {
   const [sessions, setSessions] = useState<PracticeSession[]>(() => loadSessions());
   const [favorites, setFavorites] = useState<FavoriteItem[]>(() => loadFavorites());
   const [pinnedVerses, setPinnedVerses] = useState<PinnedVerse[]>(() => loadPinnedVerses());
+  const [verseNotes, setVerseNotes] = useState<Record<string, string>>(() => loadVerseNotes());
   const [jumpScrollNonce, setJumpScrollNonce] = useState(0);
   const [activityDays, setActivityDays] = useState<string[]>(() => loadActivityDays());
   const [cachedReadings, setCachedReadings] = useState<TorahReading[]>([]);
@@ -169,6 +174,65 @@ export default function App() {
       const bootParsha = getCurrentWeeklyParshaInfo(new Date(), initialSettings.israelSchedule);
       const autosaved = loadAutosaveState();
       const savedFavs = loadFavorites();
+
+      // 0. Check for incoming Gabbai / Teacher shareable assignment deep-link (?reading=...)
+      const sharedLink = parseShareAssignmentFromLocation();
+      if (sharedLink) {
+        let resolvedShare: TorahReading | null =
+          PRELOADED_READINGS.find((r) => r.id === sharedLink.readingId) ??
+          stored.find((r) => r.id === sharedLink.readingId) ??
+          null;
+        if (!resolvedShare) {
+          resolvedShare = await resolveBuiltInTorahId(sharedLink.readingId);
+          if (resolvedShare && !cancelled) {
+            setOpenedTorahReadings((prev) => [
+              resolvedShare!,
+              ...prev.filter((r) => r.id !== resolvedShare!.id),
+            ]);
+          }
+        }
+        if (resolvedShare && !cancelled) {
+          wasAutoCurrentParshaRef.current = false;
+          setActiveReadingId(resolvedShare.id);
+          const maxIdx = Math.max(0, resolvedShare.verses.length - 1);
+          const targetStart =
+            sharedLink.startIndex !== undefined
+              ? Math.max(0, Math.min(sharedLink.startIndex, maxIdx))
+              : undefined;
+          const targetEnd =
+            sharedLink.endIndex !== undefined
+              ? Math.max(targetStart ?? 0, Math.min(sharedLink.endIndex, maxIdx))
+              : undefined;
+          if (targetStart !== undefined && targetEnd !== undefined) {
+            setRangeLimit({ start: targetStart, end: targetEnd });
+          } else {
+            setRangeLimit(null);
+          }
+          const initialVerse =
+            sharedLink.verseIndex !== undefined
+              ? Math.max(0, Math.min(sharedLink.verseIndex, maxIdx))
+              : targetStart ?? 0;
+          setActiveVerseIndex(initialVerse);
+          setActiveSessionName(sharedLink.label ?? null);
+          setActiveView('practice');
+          if (sharedLink.layoutMode || sharedLink.practiceMode || sharedLink.nusach) {
+            setSettings((prev) => {
+              const next: AppSettings = {
+                ...prev,
+                ...(sharedLink.layoutMode ? { layoutMode: sharedLink.layoutMode } : {}),
+                ...(sharedLink.practiceMode ? { practiceMode: sharedLink.practiceMode } : {}),
+                ...(sharedLink.nusach ? { nusach: sharedLink.nusach } : {}),
+              };
+              saveSettings(next);
+              return next;
+            });
+          }
+          setJumpScrollNonce((n) => n + 1);
+          hasBootedRef.current = true;
+          void warmupWholeTorahCache();
+          return;
+        }
+      }
 
       const shouldAutoLoadCurrentWeek =
         !autosaved ||
@@ -927,6 +991,71 @@ export default function App() {
     });
   };
 
+  const handleSaveVerseNote = (verseKey: string, note: string) => {
+    setVerseNotes((prev) => {
+      const trimmed = note.trim();
+      const next = { ...prev };
+      if (!trimmed) {
+        delete next[verseKey];
+      } else {
+        next[verseKey] = trimmed;
+      }
+      saveVerseNotes(next);
+      return next;
+    });
+  };
+
+  const handleJumpToReviewItem = async (item: SmartReviewItem) => {
+    let targetReading: TorahReading | null =
+      allReadings.find((r) => r.id === item.readingId) ?? null;
+    if (!targetReading) {
+      targetReading = await resolveBuiltInTorahId(item.readingId);
+      if (targetReading) {
+        setOpenedTorahReadings((prev) => [
+          targetReading!,
+          ...prev.filter((r) => r.id !== targetReading!.id),
+        ]);
+      }
+    }
+    if (!targetReading) return;
+    wasAutoCurrentParshaRef.current = false;
+    setActiveReadingId(targetReading.id);
+    setRangeLimit(null);
+    setActiveSessionName('Smart Review Queue');
+    const foundIdx = targetReading.verses.findIndex(
+      (v) => v.chapter === item.chapter && v.verse === item.verse
+    );
+    setActiveVerseIndex(foundIdx >= 0 ? foundIdx : 0);
+    setJumpScrollNonce((n) => n + 1);
+    setActiveView('practice');
+  };
+
+  const handleStartGoalPractice = async (targetReadingId: string) => {
+    let targetReading: TorahReading | null =
+      allReadings.find((r) => r.id === targetReadingId) ?? null;
+    if (!targetReading) {
+      targetReading = await resolveBuiltInTorahId(targetReadingId);
+      if (targetReading) {
+        setOpenedTorahReadings((prev) => [
+          targetReading!,
+          ...prev.filter((r) => r.id !== targetReading!.id),
+        ]);
+      }
+    }
+    if (!targetReading) return;
+    wasAutoCurrentParshaRef.current = false;
+    setActiveReadingId(targetReading.id);
+    setRangeLimit(null);
+    setActiveSessionName(null);
+    // Jump to the first unmastered verse in the goal reading
+    const firstUnmastered = targetReading.verses.findIndex(
+      (v) => progress[`${targetReading!.id}:${v.chapter}:${v.verse}`]?.status !== 'mastered'
+    );
+    setActiveVerseIndex(firstUnmastered >= 0 ? firstUnmastered : 0);
+    setJumpScrollNonce((n) => n + 1);
+    setActiveView('practice');
+  };
+
   return (
     <I18nProvider
       lang={settings.language}
@@ -1004,6 +1133,8 @@ export default function App() {
               onSetMastery={handleSetMastery}
               onRecordPractice={handleRecordPractice}
               onCreateSession={handleCreateSession}
+              verseNotes={verseNotes}
+              onSaveVerseNote={handleSaveVerseNote}
             />
           )}
 
@@ -1054,7 +1185,10 @@ export default function App() {
               sessions={sessions}
               progress={progress}
               streakDays={streakDays}
+              nusach={settings.nusach}
               onLaunchSession={(s) => void handleLaunchSession(s)}
+              onJumpToReviewItem={(item) => void handleJumpToReviewItem(item)}
+              onStartGoalPractice={(id) => void handleStartGoalPractice(id)}
               onCreateSession={handleCreateSession}
               onDeleteSession={handleDeleteSession}
               onImportBackup={handleImportBackup}

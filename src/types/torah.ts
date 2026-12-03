@@ -176,9 +176,12 @@ export type ScrollFont =
 
 export type NikudContrastStyle = 'vivid' | 'cobalt' | 'extra-clear' | 'monochrome';
 export type UiLanguage = 'en' | 'he' | 'es' | 'ru' | 'fr';
+export type NusachTradition = 'ashkenaz' | 'sephardi' | 'yemenite' | 'high_holiday';
+export type PaperSurface = 'klaf' | 'chumash' | 'sepia' | 'obsidian';
 
 export interface AppSettings {
   theme: 'light' | 'dark';
+  paperSurface: PaperSurface;
   language: UiLanguage;
   israelSchedule: boolean;
   synagogueOfflineMode: boolean;
@@ -204,9 +207,11 @@ export interface AppSettings {
   columnGap: number; // px (16 to 64)
   tempo: number; // 0.6 to 1.4
   vocalRegister: VocalRegister;
+  nusach: NusachTradition;
   showEnglish: boolean;
   veilStudyColumn: boolean;
   highlightMasteryVerses: boolean;
+  inlineWordPopover: boolean;
 }
 
 export interface PrintConfig {

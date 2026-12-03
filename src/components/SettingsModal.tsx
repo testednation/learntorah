@@ -4,7 +4,9 @@ import { useI18n } from '../i18n/I18nContext';
 import { UI_LANGUAGES } from '../i18n/translations';
 import { AppSettings, VocalRegister } from '../types/torah';
 import { getHebrewFontClass, SCROLL_FONT_OPTIONS } from '../utils/hebrewParser';
+import { PAPER_SURFACE_OPTIONS } from '../utils/paperSurfaces';
 import { DEFAULT_SETTINGS } from '../utils/storage';
+import { NUSACH_OPTIONS } from '../utils/tropeAudio';
 import { STUDY_PRESETS, StudyPresetId } from './BeginnerGuideBanner';
 import { BeginnerTooltip, StepBadge } from './BeginnerTooltip';
 import { HebrewRichWord, NIKUD_CONTRAST_STYLE_OPTIONS } from './HebrewRichWord';
@@ -532,6 +534,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       highlightMasteryVerses: !settings.highlightMasteryVerses,
                     }),
                 },
+                {
+                  id: 'setting-inline-word-popover',
+                  label: 'Inline Word Inspector Popover',
+                  desc: 'Open a compact floating card right beside any clicked word with trope audio, Keri/Ketiv notes, and quick flag controls',
+                  checked: settings.inlineWordPopover,
+                  onToggle: () =>
+                    onUpdateSettings({
+                      inlineWordPopover: !settings.inlineWordPopover,
+                    }),
+                },
               ].map((item) => (
                 <label
                   key={item.id}
@@ -714,6 +726,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-4 rounded-xl border border-[#E4DCCB] bg-[#FFFFFF] p-4 dark:border-[#332E27] dark:bg-[#141311]">
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]">
+                  Cantillation Tradition (Nusach)
+                </span>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {NUSACH_OPTIONS.map((opt) => {
+                    const active = settings.nusach === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ nusach: opt.id })}
+                        className={`flex flex-col rounded-lg border px-3 py-2 text-start transition-colors ${
+                          active
+                            ? 'border-[#1E3A8A] bg-[#1E3A8A]/8 dark:border-[#60A5FA] dark:bg-[#60A5FA]/14'
+                            : 'border-[#E4DCCB] bg-[#FAF7F0]/70 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:bg-[#26231F]'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                            {opt.label}
+                          </span>
+                          <span
+                            dir="rtl"
+                            className="text-[11px] text-[#696054] dark:text-[#A69C8E]"
+                          >
+                            {opt.hebrewLabel}
+                          </span>
+                        </div>
+                        <span className="mt-0.5 text-[11px] leading-snug text-[#696054] dark:text-[#A69C8E]">
+                          {opt.description}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-[#E4DCCB] pt-3.5 dark:border-[#332E27]">
+                <span className="mb-1.5 block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]">
                   Default Vocal Register
                 </span>
                 <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]">
@@ -734,6 +784,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              <div className="border-t border-[#E4DCCB] pt-3.5 dark:border-[#332E27]">
+                <span className="mb-1.5 block text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]">
+                  Reading Paper Surface
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {PAPER_SURFACE_OPTIONS.map((surf) => {
+                    const active = settings.paperSurface === surf.id;
+                    return (
+                      <button
+                        key={surf.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({
+                            paperSurface: surf.id,
+                            ...(surf.preferredTheme ? { theme: surf.preferredTheme } : {}),
+                          })
+                        }
+                        className={`flex flex-col items-start rounded-lg border p-2 text-start transition-colors ${
+                          active
+                            ? 'border-[#1E3A8A] bg-[#1E3A8A]/8 dark:border-[#60A5FA] dark:bg-[#60A5FA]/14'
+                            : 'border-[#E4DCCB] bg-[#FAF7F0]/60 hover:bg-[#F3EDE1] dark:border-[#332E27] dark:bg-[#1E1C19] dark:hover:bg-[#26231F]'
+                        }`}
+                      >
+                        <div
+                          className="mb-1.5 flex h-6 w-full items-center justify-center rounded border font-hebrew text-xs font-semibold"
+                          style={{
+                            backgroundColor: surf.swatchBg,
+                            color: surf.swatchText,
+                            borderColor: surf.swatchBorder,
+                          }}
+                        >
+                          אבג
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#1C1917] dark:text-[#F2ECE1]">
+                          {surf.shortLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DCCB] pt-3.5 dark:border-[#332E27]">
                 <span className="text-xs font-medium text-[#1C1917] dark:text-[#F2ECE1]">
                   Appearance
@@ -741,7 +833,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="inline-flex rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]">
                   <button
                     type="button"
-                    onClick={() => onUpdateSettings({ theme: 'light' })}
+                    onClick={() =>
+                      onUpdateSettings({
+                        theme: 'light',
+                        paperSurface:
+                          settings.paperSurface === 'obsidian' ? 'klaf' : settings.paperSurface,
+                      })
+                    }
                     className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                       settings.theme === 'light'
                         ? 'bg-[#FFFFFF] text-[#1C1917] shadow-xs'

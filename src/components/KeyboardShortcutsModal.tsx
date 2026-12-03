@@ -147,6 +147,11 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             detail: g.tikkunView.infiniteScrollDetail,
           },
           {
+            keys: ['Z'],
+            label: 'Zen / Bimah Reading Mode',
+            detail: 'Hide sidebars & chrome for full-width distraction-free reading (Esc exits)',
+          },
+          {
             keys: ['D'],
             label: g.tikkunView.toggleTheme,
             detail: g.tikkunView.toggleThemeDetail,
@@ -204,6 +209,17 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             keys: ['N'],
             label: g.reading.highContrastNikud,
             detail: g.reading.highContrastNikudDetail,
+          },
+          {
+            keys: ['Y'],
+            label: 'Yad Pointer (Word-by-Word Reveal)',
+            detail: 'Hide nikud & tropes across the verse and reveal one word at a time',
+          },
+          {
+            keys: ['←', '→'],
+            separator: '/',
+            label: 'Step Word in Yad Mode',
+            detail: 'Move the Yad pointer forward or backward through the active verse',
           },
           {
             keys: ['H'],

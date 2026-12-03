@@ -1,16 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Check,
   Copy,
   Download,
   FileSpreadsheet,
   Play,
   Plus,
+  Share2,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import {
   LayoutMode,
+  NusachTradition,
   PracticeMode,
   PracticeSession,
   TorahReading,
@@ -18,14 +21,20 @@ import {
   VocalRegister,
 } from '../types/torah';
 import { ProgressCsvReportType } from '../utils/progressCsvExporter';
+import { buildShareAssignmentUrl, copyTextToClipboard } from '../utils/shareLink';
+import { SmartReviewItem } from '../utils/spacedReview';
 import { BackupPayload, createBackupPayload } from '../utils/storage';
+import { ParshaPlannerPanel } from './ParshaPlannerPanel';
 
 interface SessionsViewProps {
   readings: TorahReading[];
   sessions: PracticeSession[];
   progress: Record<string, VerseProgress>;
   streakDays: number;
+  nusach?: NusachTradition;
   onLaunchSession: (session: PracticeSession) => void;
+  onJumpToReviewItem: (item: SmartReviewItem) => void;
+  onStartGoalPractice: (readingId: string) => void;
   onCreateSession: (session: Omit<PracticeSession, 'id' | 'createdAt' | 'lastUsedAt'>) => void;
   onDeleteSession: (sessionId: string) => void;
   onImportBackup: (payload: BackupPayload) => void;
@@ -37,7 +46,10 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
   sessions,
   progress,
   streakDays,
+  nusach = 'ashkenaz',
   onLaunchSession,
+  onJumpToReviewItem,
+  onStartGoalPractice,
   onCreateSession,
   onDeleteSession,
   onImportBackup,
@@ -54,6 +66,7 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
   const [vocalRegister, setVocalRegister] = useState<VocalRegister>('baritone');
   const [notes, setNotes] = useState('');
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -110,6 +123,26 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
       vocalRegister: session.vocalRegister,
       notes: session.notes,
     });
+  };
+
+  const handleShareSession = async (session: PracticeSession) => {
+    const url = buildShareAssignmentUrl({
+      readingId: session.readingId,
+      verseIndex: session.startIndex,
+      startIndex: session.startIndex,
+      endIndex: session.endIndex,
+      layoutMode: session.layoutMode,
+      practiceMode: session.practiceMode,
+      nusach,
+      label: session.name,
+    });
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopiedSessionId(session.id);
+      window.setTimeout(() => {
+        setCopiedSessionId((prev) => (prev === session.id ? null : prev));
+      }, 2200);
+    }
   };
 
   const handleExportBackup = () => {
@@ -257,6 +290,14 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
       </section>
 
       {/* Main Split: Saved Sessions List (7 cols) + Create New Session Form (5 cols) */}
+      {/* Spaced-Repetition Smart Review Queue & Parsha / Bar Mitzvah Countdown Planner */}
+      <ParshaPlannerPanel
+        readings={readings}
+        progress={progress}
+        onJumpToReviewItem={onJumpToReviewItem}
+        onStartGoalPractice={onStartGoalPractice}
+      />
+
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         {/* Saved Sessions List */}
         <section className="space-y-4 lg:col-span-7">
@@ -327,6 +368,19 @@ export const SessionsView: React.FC<SessionsViewProps> = ({
                         >
                           <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                           <span>Start Session</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleShareSession(session)}
+                          title="Copy shareable Gabbai/teacher assignment link for this session"
+                          aria-label={`Copy shareable link for ${session.name}`}
+                          className="rounded-lg border border-[#E4DCCB] p-2 text-[#696054] transition-colors hover:bg-[#F3EDE1] hover:text-[#1E3A8A] dark:border-[#332E27] dark:text-[#A69C8E] dark:hover:bg-[#26231F] dark:hover:text-[#60A5FA]"
+                        >
+                          {copiedSessionId === session.id ? (
+                            <Check className="h-3.5 w-3.5 text-[#166534] dark:text-[#4ADE80]" aria-hidden="true" />
+                          ) : (
+                            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
                         </button>
                         <button
                           type="button"

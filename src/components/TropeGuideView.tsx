@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Play, Square, Volume2 } from 'lucide-react';
+import { BookOpen, Headphones, Play, Square, Volume2 } from 'lucide-react';
 import { TROPE_FAMILY_META, TROPES } from '../data/tropes';
 import { useI18n } from '../i18n/I18nContext';
 import { AppSettings, TropeFamily, VocalRegister } from '../types/torah';
-import { tropeAudio } from '../utils/tropeAudio';
+import { NUSACH_OPTIONS, tropeAudio } from '../utils/tropeAudio';
 import { SingleTropeContour } from './MelodicContour';
+import { TropeEarQuiz } from './TropeEarQuiz';
 
 interface TropeGuideViewProps {
   settings: AppSettings;
@@ -21,6 +22,7 @@ const FAMILY_FILTERS: Array<{ id: 'all' | TropeFamily; label: string }> = [
 
 export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpdateSettings }) => {
   const { t } = useI18n();
+  const [guideTab, setGuideTab] = useState<'reference' | 'quiz'>('reference');
   const [familyFilter, setFamilyFilter] = useState<'all' | TropeFamily>('all');
   const [playingTropeId, setPlayingTropeId] = useState<string | null>(null);
   const isDark = settings.theme === 'dark';
@@ -50,6 +52,7 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
     tropeAudio.playTrope(tropeId, {
       tempo: settings.tempo,
       register: settings.vocalRegister,
+      nusach: settings.nusach,
       onComplete: () => setPlayingTropeId(null),
     });
   };
@@ -68,6 +71,29 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
+              Nusach:
+            </span>
+            <div className="inline-flex rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]">
+              {NUSACH_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.description}
+                  onClick={() => onUpdateSettings({ nusach: opt.id })}
+                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                    settings.nusach === opt.id
+                      ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                      : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-[#696054] dark:text-[#A69C8E]">
               {t.views.register}:
@@ -114,6 +140,48 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
         </div>
       </div>
 
+      {/* Mode Switcher: Reference Library vs. Interactive Ear-Training Quiz */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Trope guide mode"
+          className="inline-flex rounded-lg bg-[#F3EDE1] p-1 dark:bg-[#1E1C19]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={guideTab === 'reference'}
+            onClick={() => setGuideTab('reference')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              guideTab === 'reference'
+                ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reference Library</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={guideTab === 'quiz'}
+            onClick={() => setGuideTab('quiz')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              guideTab === 'quiz'
+                ? 'bg-[#FFFFFF] text-[#1E3A8A] shadow-xs dark:bg-[#26231F] dark:text-[#60A5FA]'
+                : 'text-[#696054] hover:text-[#1C1917] dark:text-[#A69C8E] dark:hover:text-[#F2ECE1]'
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Ear-Training Quiz</span>
+          </button>
+        </div>
+      </div>
+
+      {guideTab === 'quiz' ? (
+        <TropeEarQuiz settings={settings} />
+      ) : (
+        <>
       {/* Hierarchy Overview Row */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {(['emperor', 'king', 'duke', 'servant'] as TropeFamily[]).map((fam) => {
@@ -287,6 +355,8 @@ export const TropeGuideView: React.FC<TropeGuideViewProps> = ({ settings, onUpda
           Start by mastering just six foundational marks—<em>Mercho, Tifcho, Munach, Esnachta, Zakef Koton,</em> and <em>Sof Posuk</em>. Those six tropes account for more than 60% of the words in a typical weekly parsha.
         </p>
       </div>
+        </>
+      )}
     </div>
   );
 };
